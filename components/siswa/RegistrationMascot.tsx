@@ -78,6 +78,12 @@ const CONFETTI = Array.from({ length: 18 }, (_, i) => ({
   color: ['#F2B705', '#0F6B4A', '#EF4444', '#0EA5C6', '#FFFFFF'][i % 5],
 }))
 
+// Gambar latar: public/image/latar belakang.jpg  (spasi pada nama file ditulis %20).
+// Kalau file di-rename jadi latar-belakang.jpg, ubah menjadi '/image/latar-belakang.jpg'.
+const BG_SRC = '/image/latar%20belakang.jpg'
+// Ketebalan garis gambar latar (0–1)
+const BG_OPACITY = { light: 0.85, dark: 0.6 }
+
 const MK_CSS = `
 .mk-root svg { display: block; width: 100%; height: auto; }
 
@@ -137,12 +143,6 @@ const MK_CSS = `
 @keyframes mk-twinkle { 0%,100% { opacity: .2; transform: scale(.6); } 50% { opacity: 1; transform: scale(1.1); } }
 .mk-twinkle { animation: mk-twinkle 1.6s ease-in-out infinite; }
 
-@keyframes mk-cloud { from { transform: translateX(-10px); } to { transform: translateX(14px); } }
-.mk-cloud { animation: mk-cloud 12s ease-in-out infinite alternate; }
-
-@keyframes mk-glow { 0%,100% { opacity: .22; } 50% { opacity: .38; } }
-.mk-glow { animation: mk-glow 3s ease-in-out infinite; }
-
 @keyframes mk-confetti {
   0%   { transform: translateY(0) rotate(0deg); opacity: 1; }
   100% { transform: translateY(210px) rotate(540deg); opacity: .9; }
@@ -190,15 +190,13 @@ export default function RegistrationMascot({
 }: Props) {
   const c = isDark
     ? {
-        skyTop: '#163027', skyBottom: '#0F1F19', mosque: '#244A3C',
-        groundTop: '#1F4636', groundBottom: '#14301F', cloud: 'rgba(255,255,255,.07)',
+        sceneBg: '#0F1F19', bgLine: [0.29, 0.87, 0.6], bgOpacity: BG_OPACITY.dark,
         cardTop: '#22362D', cardBottom: '#182A22', cardStroke: '#2F4A3E', line: '#5E7569',
         border: '#22332B', surface: '#15201B', text: '#EEF5F1', muted: '#8FA89B', primaryText: '#4ADE98',
         shadow: 'none',
       }
     : {
-        skyTop: '#EAF6EF', skyBottom: '#CDE8D9', mosque: '#B5D9C4',
-        groundTop: '#A9DBBE', groundBottom: '#86C7A3', cloud: 'rgba(255,255,255,.85)',
+        sceneBg: '#F2F9F5', bgLine: [0.06, 0.42, 0.29], bgOpacity: BG_OPACITY.light,
         cardTop: '#FFFFFF', cardBottom: '#EAF3EE', cardStroke: '#CFE0D6', line: '#9CB8A9',
         border: '#E7EEE9', surface: '#FFFFFF', text: '#14231C', muted: '#6B7F74', primaryText: '#0F6B4A',
         shadow: '0 1px 2px rgba(15,60,40,.04), 0 10px 28px rgba(15,60,40,.06)',
@@ -242,14 +240,13 @@ export default function RegistrationMascot({
 
       <svg viewBox="0 20 320 160" role="img" aria-hidden="true" focusable="false">
         <defs>
-          <linearGradient id="mk-sky" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor={c.skyTop} />
-            <stop offset="1" stopColor={c.skyBottom} />
-          </linearGradient>
-          <linearGradient id="mk-ground" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor={c.groundTop} />
-            <stop offset="1" stopColor={c.groundBottom} />
-          </linearGradient>
+          {/* Ubah garis hitam gambar latar jadi garis hijau transparan (putih → bening) */}
+          <filter id="mk-bg-tint" colorInterpolationFilters="sRGB" x="0" y="0" width="100%" height="100%">
+            <feColorMatrix
+              type="matrix"
+              values={`0 0 0 0 ${c.bgLine[0]}  0 0 0 0 ${c.bgLine[1]}  0 0 0 0 ${c.bgLine[2]}  -0.276 -0.93 -0.094 0 1.2`}
+            />
+          </filter>
           <radialGradient id="mk-skin" cx="0.35" cy="0.3" r="0.85">
             <stop offset="0" stopColor="#FBD5B0" />
             <stop offset="1" stopColor="#E2A574" />
@@ -276,37 +273,18 @@ export default function RegistrationMascot({
           </linearGradient>
         </defs>
 
-        {/* ── Latar ── */}
-        <rect x="0" y="0" width="320" height="190" fill="url(#mk-sky)" />
-
-        {/* Matahari / bulan */}
-        <circle className="mk-glow" cx="284" cy="38" r="24" fill="#F2B705" />
-        <circle cx="284" cy="38" r="13" fill="#F2B705" />
-
-        {/* Awan */}
-        <g className="mk-cloud" fill={c.cloud}>
-          <ellipse cx="52" cy="44" rx="20" ry="7" />
-          <ellipse cx="68" cy="39" rx="14" ry="7" />
-        </g>
-        <g className="mk-cloud" fill={c.cloud} style={{ animationDelay: '-5s' }}>
-          <ellipse cx="206" cy="34" rx="16" ry="5.5" />
-          <ellipse cx="218" cy="30" rx="11" ry="5.5" />
-        </g>
-
-        {/* Siluet masjid */}
-        <g fill={c.mosque} opacity="0.75">
-          <rect x="150" y="122" width="100" height="40" />
-          <path d="M162 122 Q162 94 200 94 Q238 94 238 122 Z" />
-          <rect x="199" y="82" width="2" height="13" />
-          <circle cx="200" cy="80" r="2.4" />
-          <rect x="140" y="102" width="8" height="60" />
-          <path d="M138 102 L144 88 L150 102 Z" />
-          <rect x="252" y="102" width="8" height="60" />
-          <path d="M250 102 L256 88 L262 102 Z" />
-        </g>
-
-        {/* Tanah */}
-        <path d="M0 162 Q80 150 160 160 T320 158 V190 H0 Z" fill="url(#mk-ground)" />
+        {/* ── Latar: gambar skyline ── */}
+        <rect x="0" y="0" width="320" height="190" fill={c.sceneBg} />
+        <image
+          href={BG_SRC}
+          x="0"
+          y="26"
+          width="320"
+          height="160"
+          preserveAspectRatio="xMidYMax slice"
+          filter="url(#mk-bg-tint)"
+          opacity={c.bgOpacity}
+        />
 
         {/* Bayangan karakter */}
         <ellipse cx="110" cy="171" rx="40" ry="6" fill="rgba(0,0,0,.18)" />
