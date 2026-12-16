@@ -5,6 +5,7 @@ import { useSession } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { useSettings } from '@/contexts/SettingsContext'
+import RegistrationMascot from '@/components/siswa/RegistrationMascot'
 
 // ── Icon set (SVG line-style — profesional, elegant, modern) ───────────────────
 type IconProps = { size?: number; color?: string; strokeWidth?: number }
@@ -841,7 +842,7 @@ export default function PendaftaranPage() {
   }
 
   const handleSubmit = async () => {
-    if (!isEditable || loading) return
+    if (!isEditable || loading || successMsg) return
 
     const invalid = validateAll(form, isEn)
     if (invalid) {
@@ -884,7 +885,7 @@ export default function PendaftaranPage() {
       if (session?.user?.id) clearDraft(session.user.id)
 
       setSuccessMsg(isEn ? 'Registration submitted successfully!' : 'Pendaftaran berhasil dikirim!')
-      setTimeout(() => router.push('/siswa/status'), 1000)
+      setTimeout(() => router.push('/siswa/status'), 2600)
 
     } catch (err) {
       console.error('Submit error:', err)
@@ -1062,8 +1063,19 @@ export default function PendaftaranPage() {
           paddingBottom: SISWA_NAV_HEIGHT + 16,
         }}
       >
-        {/* ── STEP INDICATOR ── */}
+        {/* ── MASKOT ANIMASI ── */}
         <div style={{ padding: '16px 16px 0' }}>
+          <RegistrationMascot
+            step={step}
+            success={!!successMsg}
+            loading={loading}
+            isDark={isDark}
+            isEn={isEn}
+          />
+        </div>
+
+        {/* ── STEP INDICATOR ── */}
+        <div style={{ padding: '12px 16px 0' }}>
           <div style={{ ...cardStyle, padding: '16px 8px 14px', borderRadius: 22 }}>
             <div style={{ padding: '0 12px 16px' }}>
               <div
