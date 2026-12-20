@@ -1,5 +1,5 @@
 'use client'
-// app/siswa/pendaftaran/page.tsx
+
 import React, { useState, useEffect, useRef } from 'react'
 import { useSession } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
@@ -109,6 +109,14 @@ const IconChevronRight = ({ size = 18, color = 'currentColor', strokeWidth = 2.3
 const IconX = ({ size = 14, color = 'currentColor', strokeWidth = 2.3 }: IconProps) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
     <path d="M6 6l12 12M18 6 6 18" />
+  </svg>
+)
+
+const IconMegaphone = ({ size = 18, color = 'currentColor', strokeWidth = 1.9 }: IconProps) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
+    <path d="M3 10v4a1 1 0 0 0 1 1h2l8 4V5L6 9H4a1 1 0 0 0-1 1Z" />
+    <path d="M18 9.5a4 4 0 0 1 0 5" />
+    <path d="M7 15l1.2 4.2a1 1 0 0 0 1 .8h.6" />
   </svg>
 )
 
@@ -723,7 +731,12 @@ export default function PendaftaranPage() {
   const [successMsg,  setSuccessMsg] = useState<string | null>(null)
   const [draftLoaded, setDraftLoaded] = useState(false)
   const [draftBanner, setDraftBanner] = useState(false)
+  // Untuk maskot interaktif: field terakhir yang diubah + penghitung ketikan
+  const [lastField,   setLastField]  = useState<keyof FormState | null>(null)
+  const [typeTick,    setTypeTick]   = useState(0)
   const initializedRef = useRef(false)
+  // Kartu "Panduan Pendaftaran" (bisa dibuka/ditutup)
+  const [guideOpen, setGuideOpen] = useState(false)
 
   // ── Get i18n labels ──
   const getAgamaOptions = () => isEn ? AGAMA_EN : AGAMA
@@ -832,6 +845,8 @@ export default function PendaftaranPage() {
 
   const set = (key: keyof FormState, val: string) => {
     setForm(f => ({ ...f, [key]: val }))
+    setLastField(key)
+    setTypeTick(n => n + 1)
     setErrorMsg(null)
     if (errorField === key) setErrorField(null)
   }
@@ -959,6 +974,28 @@ export default function PendaftaranPage() {
   }
   const current = stepTitles[step]
 
+  // Teks kartu panduan: ringkas saat tertutup, detail per langkah saat dibuka
+  const guideShort = isEn
+    ? 'Fill in the form carefully, according to your official data.'
+    : 'Silahkan lengkapi formulir dengan teliti sesuai data yang dimiliki.'
+  const guideTips: Record<number, string> = {
+    1: isEn
+      ? 'Write your name, NIK and NISN exactly as in your official documents (diploma, KK).'
+      : 'Tulis nama, NIK, dan NISN persis seperti pada dokumen resmi (ijazah, KK).',
+    2: isEn
+      ? 'Enter your previous SMP/MTs name and its NPSN. You can find the NPSN on your diploma.'
+      : 'Isi nama SMP/MTs asal beserta NPSN-nya. NPSN biasanya tertera pada ijazah.',
+    3: isEn
+      ? 'Make sure the address and the phone/WA number can be reached by the committee.'
+      : 'Pastikan alamat dan nomor HP/WA aktif agar mudah dihubungi panitia.',
+    4: isEn
+      ? "Fill in your father's and mother's data, plus a parent's phone number."
+      : 'Isi data ayah, ibu, serta nomor HP orang tua yang bisa dihubungi.',
+    5: isEn
+      ? 'Review every section. Tap "Edit" on a section to fix it before submitting.'
+      : 'Periksa semua bagian. Ketuk "Ubah" pada bagian yang perlu diperbaiki sebelum mengirim.',
+  }
+
   const missingSteps = [
     !stepCompletion[1] && (isEn ? 'Personal Data' : 'Data Diri'),
     !stepCompletion[2] && (isEn ? 'School Origin' : 'Asal Sekolah'),
@@ -1051,9 +1088,10 @@ export default function PendaftaranPage() {
               textOverflow: 'ellipsis',
             }}
           >
-            {isEn ? 'Complete your personal data to register' : 'Lengkapi data diri Anda untuk mendaftar'}
+            Pondok Pesantren Al-Istiqomah
           </p>
         </div>
+
       </div>
 
       {/* ══ AREA KONTEN ════════════════════════════════════════════════════════ */}
@@ -1063,15 +1101,112 @@ export default function PendaftaranPage() {
           paddingBottom: SISWA_NAV_HEIGHT + 16,
         }}
       >
-        {/* ── MASKOT ANIMASI ── */}
-        <div style={{ padding: '16px 16px 0' }}>
+        {/* ── HERO: PETA 3D MENYATU DENGAN HALAMAN ── */}
+        <div
+          style={{
+            position: 'relative',
+            overflow: 'hidden',
+            background: t.surface,
+          }}
+        >
           <RegistrationMascot
             step={step}
             success={!!successMsg}
             loading={loading}
             isDark={isDark}
             isEn={isEn}
+            form={form}
+            lastField={lastField}
+            typeTick={typeTick}
           />
+        </div>
+
+        {/* ── PANDUAN PENDAFTARAN (menimpa bagian bawah hero) ── */}
+        <div style={{ position: 'relative', zIndex: 2, marginTop: -26 }}>
+          <div
+            style={{
+              ...cardStyle,
+              padding: 0,
+              border: 'none',
+              borderBottom: `1px solid ${t.border}`,
+              borderRadius: '26px 26px 0 0',
+              overflow: 'hidden',
+              boxShadow: isDark ? '0 -6px 20px rgba(0,0,0,.35)' : '0 -6px 20px rgba(15,60,40,.10)',
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => setGuideOpen(o => !o)}
+              aria-expanded={guideOpen}
+              style={{
+                width: '100%',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 12,
+                padding: '16px',
+                background: 'none',
+                border: 'none',
+                cursor: 'pointer',
+                textAlign: 'left',
+                color: t.text,
+              }}
+            >
+              <span
+                style={{
+                  width: 42,
+                  height: 42,
+                  minWidth: 42,
+                  borderRadius: '50%',
+                  background: `linear-gradient(135deg, ${t.accent} 0%, #E0A200 100%)`,
+                  color: '#FFFFFF',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  boxShadow: '0 4px 10px rgba(242,183,5,.35)',
+                }}
+              >
+                <IconMegaphone size={20} />
+              </span>
+              <span style={{ flex: 1, minWidth: 0 }}>
+                <span style={{ display: 'block', fontSize: 14.5, fontWeight: 800, color: t.text, lineHeight: 1.3 }}>
+                  {isEn ? 'Registration Guide' : 'Panduan Pendaftaran'}
+                </span>
+                <span style={{ display: 'block', marginTop: 2, fontSize: 12.5, color: t.muted, fontWeight: 500, lineHeight: 1.4 }}>
+                  {guideShort}
+                </span>
+              </span>
+              <span
+                style={{
+                  width: 30,
+                  height: 30,
+                  minWidth: 30,
+                  borderRadius: '50%',
+                  background: t.primarySoft,
+                  color: t.primaryText,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  transform: guideOpen ? 'rotate(90deg)' : 'none',
+                  transition: 'transform .2s ease',
+                }}
+              >
+                <IconChevronRight size={15} />
+              </span>
+            </button>
+            {guideOpen && (
+              <div
+                style={{
+                  padding: '0 16px 16px 70px',
+                  fontSize: 13,
+                  lineHeight: 1.55,
+                  color: t.label,
+                  animation: 'psmb-fade .2s ease both',
+                }}
+              >
+                {guideTips[step]}
+              </div>
+            )}
+          </div>
         </div>
 
         {/* ── STEP INDICATOR ── */}
@@ -1123,7 +1258,7 @@ export default function PendaftaranPage() {
                       <div
                         style={{
                           position: 'absolute',
-                          top: 15,
+                          top: 18,
                           left: '50%',
                           width: '100%',
                           height: 2,
@@ -1153,8 +1288,8 @@ export default function PendaftaranPage() {
                     >
                       <div
                         style={{
-                          width: 32,
-                          height: 32,
+                          width: 38,
+                          height: 38,
                           borderRadius: '50%',
                           background: circleBg,
                           color: circleColor,
@@ -1167,7 +1302,7 @@ export default function PendaftaranPage() {
                           transition: 'box-shadow .2s ease, background-color .2s ease',
                         }}
                       >
-                        {isDone ? <IconCheck size={15} /> : idx}
+                        {isDone ? <IconCheck size={16} /> : <s.Icon size={17} />}
                       </div>
                       <span
                         style={{
