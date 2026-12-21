@@ -153,40 +153,42 @@ export default function SiswaBottomNav() {
       <div className={styles.spacer} />
 
       <nav className={styles.nav} aria-label="Navigasi utama siswa">
-        {/* Background solid */}
-        <div className={styles.navBg} />
+        {/* Pil melayang ala Telegram */}
+        <div className={styles.navPill}>
+          {/* Background solid */}
+          <div className={styles.navBg} />
 
-        <div className={styles.navInner}>
-          {navItems.map((item) => {
-            const isActive =
-              pathname === item.href ||
-              (item.key !== 'beranda' && pathname.startsWith(item.href))
+          <div className={styles.navInner}>
+            {navItems.map((item) => {
+              const isActive =
+                pathname === item.href ||
+                (item.key !== 'beranda' && pathname.startsWith(item.href))
 
-            const showBadge = item.key === 'beranda' && unreadCount > 0
+              const showBadge = item.key === 'beranda' && unreadCount > 0
 
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={styles.navItem}
-                aria-current={isActive ? 'page' : undefined}
-                aria-label={`${item.label}${showBadge ? `, ${unreadCount} notifikasi` : ''}`}
-              >
-                <span className={`${styles.iconWrap} ${isActive ? styles.iconWrapActive : ''}`}>
-                  {isActive && <span className={styles.activeBar} aria-hidden="true" />}
-                  <item.Icon active={isActive} />
-                  {showBadge && (
-                    <span className={styles.badge} aria-hidden="true">
-                      {unreadCount > 99 ? '99+' : unreadCount}
-                    </span>
-                  )}
-                </span>
-                <span className={`${styles.navLabel} ${isActive ? styles.navLabelActive : styles.navLabelInactive}`}>
-                  {item.label}
-                </span>
-              </Link>
-            )
-          })}
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className={`${styles.navItem} ${isActive ? styles.navItemActive : ''}`}
+                  aria-current={isActive ? 'page' : undefined}
+                  aria-label={`${item.label}${showBadge ? `, ${unreadCount} notifikasi` : ''}`}
+                >
+                  <span className={`${styles.iconWrap} ${isActive ? styles.iconWrapActive : ''}`}>
+                    <item.Icon active={isActive} />
+                    {showBadge && (
+                      <span className={styles.badge} aria-hidden="true">
+                        {unreadCount > 99 ? '99+' : unreadCount}
+                      </span>
+                    )}
+                  </span>
+                  <span className={`${styles.navLabel} ${isActive ? styles.navLabelActive : styles.navLabelInactive}`}>
+                    {item.label}
+                  </span>
+                </Link>
+              )
+            })}
+          </div>
         </div>
       </nav>
     </>

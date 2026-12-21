@@ -1,12 +1,5 @@
-/* ================================================================
-   AdminBottomNav.module.css
-   Design: Premium Glassmorphism • semua tombol bergaya sama
-   Aktif / ditekan → cincin biru mengelilingi ikon
-   ================================================================ */
-
-/* ── Safe area spacer ─────────────────────────────────────────── */
 .spacer {
-  height: 5.75rem;
+  height: calc(6.25rem + env(safe-area-inset-bottom, 0px));
 }
 
 /* ── Fixed nav container ──────────────────────────────────────── */
@@ -18,7 +11,18 @@
   width: 100%;
   max-width: 430px;
   z-index: 100;
-  padding-bottom: env(safe-area-inset-bottom, 0px);
+  /* Jarak melayang dari tepi layar */
+  padding: 0 14px calc(12px + env(safe-area-inset-bottom, 0px));
+  box-sizing: border-box;
+  /* Container tidak menangkap klik di area kosong sekitar pil */
+  pointer-events: none;
+}
+
+/* ── Pil melayang ─────────────────────────────────────────────── */
+.navPill {
+  position: relative;
+  pointer-events: auto;
+  border-radius: 34px;
 }
 
 /* ── Glassmorphism background layer ──────────────────────────── */
@@ -28,12 +32,11 @@
   background: var(--nav-glass-bg);
   -webkit-backdrop-filter: blur(28px) saturate(180%);
   backdrop-filter: blur(28px) saturate(180%);
-  border-top-left-radius: 30px;
-  border-top-right-radius: 30px;
-  border-top: 1px solid var(--nav-glass-border);
+  border-radius: 34px;
+  border: 1px solid var(--nav-glass-border);
   box-shadow:
-    0 -10px 36px rgba(47, 107, 255, 0.10),
-    0 -1px 0 rgba(47, 107, 255, 0.06),
+    0 10px 32px rgba(47, 107, 255, 0.16),
+    0 2px 8px rgba(15, 23, 42, 0.08),
     inset 0 1px 0 var(--nav-glass-border);
 }
 
@@ -42,8 +45,9 @@
   position: relative;
   display: flex;
   align-items: center;
-  justify-content: space-around;
-  height: 72px;
+  justify-content: space-between;
+  gap: 2px;
+  height: 68px;
   padding: 0 8px;
 }
 
@@ -53,57 +57,58 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: 3px;
   flex: 1;
+  min-width: 0;
+  height: 56px;
   text-decoration: none;
   position: relative;
-  padding: 6px 2px 5px;
-  border-radius: 20px;
+  padding: 4px 2px;
+  border-radius: 26px;
+  background: transparent;
   -webkit-tap-highlight-color: transparent;
   outline: none;
   cursor: pointer;
+  transition:
+    background 0.28s cubic-bezier(0.4, 0, 0.2, 1),
+    transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
-/* ── Wadah ikon: lingkaran ───────────────────────────────────── */
+/* Kapsul aktif ala Telegram: membungkus icon + label */
+.navItemActive {
+  background: rgba(47, 107, 255, 0.10);
+}
+
+/* Ditekan: kapsul tipis + sedikit mengecil */
+.navItem:active {
+  background: rgba(47, 107, 255, 0.10);
+  transform: scale(0.94);
+}
+
+/* Fokus keyboard */
+.navItem:focus-visible {
+  box-shadow: inset 0 0 0 2px #2f6bff;
+}
+
+/* ── Wadah ikon ──────────────────────────────────────────────── */
 .iconWrap {
   position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 40px;
-  height: 40px;
-  margin: 2px 0;              /* total tinggi 44px, sama dengan tombol tengah */
-  border-radius: 50%;
-  transition:
-    background 0.25s ease,
-    box-shadow 0.25s ease,
-    transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+  width: 30px;
+  height: 28px;
 }
 
-/* Tombol tengah: gaya sama, hanya sedikit lebih besar */
+/* Tombol tengah: gaya sama, ikon (26px) sedikit lebih besar */
 .iconWrapCenter {
-  width: 44px;
-  height: 44px;
-  margin: 0;
+  width: 32px;
+  height: 28px;
 }
 
-/* ── Aktif / ditekan / fokus keyboard: cincin biru ───────────── */
-.iconWrapActive,
-.navItem:active .iconWrap,
-.navItem:focus-visible .iconWrap {
-  background: rgba(47, 107, 255, 0.10);
-  box-shadow:
-    inset 0 0 0 2px #2f6bff,
-    0 0 0 4px rgba(47, 107, 255, 0.14),
-    0 8px 16px -8px rgba(47, 107, 255, 0.6);
-}
-
-.navItem:active .iconWrap {
-  transform: scale(0.94);
-}
-
-/* Ikon & label ikut biru saat ditekan (sebelum halaman berpindah) */
-.navItem:active .iconWrap svg {
+/* Ikon & label ikut biru saat ditekan / fokus (sebelum halaman berpindah) */
+.navItem:active .iconWrap svg,
+.navItem:focus-visible .iconWrap svg {
   stroke: #2f6bff;
 }
 
@@ -118,6 +123,7 @@
   font-weight: 600;
   letter-spacing: 0.01em;
   line-height: 1;
+  white-space: nowrap;
   transition: color 0.25s ease;
 }
 
@@ -133,8 +139,8 @@
 /* ── Badge (notification count) ─────────────────────────────── */
 .badge {
   position: absolute;
-  top: -4px;
-  right: -3px;
+  top: -5px;
+  right: -9px;
   min-width: 16px;
   height: 16px;
   padding: 0 4px;
@@ -159,19 +165,21 @@
 
 /* ── Hover (desktop) ─────────────────────────────────────────── */
 @media (hover: hover) {
-  .navItem:hover .iconWrap:not(.iconWrapActive) {
+  .navItem:not(.navItemActive):hover {
     background: rgba(47, 107, 255, 0.08);
   }
-  .navItem:hover .navLabel:not(.navLabelActive) {
+  .navItem:not(.navItemActive):hover .navLabel {
     color: #2f6bff;
   }
 }
 
+/* ── Hormati preferensi kurangi animasi ──────────────────────── */
 @media (prefers-reduced-motion: reduce) {
-  .iconWrap,
-  .navLabel,
-  .badge {
+  .navItem,
+  .navLabel {
     transition: none;
+  }
+  .badge {
     animation: none;
   }
 }

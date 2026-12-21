@@ -17,7 +17,7 @@ interface NavItem {
   labelKey:  'nav_beranda' | 'nav_pendaftar' | 'nav_pembayaran' | 'nav_laporan' | 'nav_profil'
   key:       string
   badge?:    number | null
-  /** Tombol tengah: gayanya sama, ukurannya sedikit lebih besar */
+  /** Tombol tengah: gayanya sama, ukuran ikonnya sedikit lebih besar */
   center?:   boolean
   icon: (active: boolean) => ReactNode
 }
@@ -126,48 +126,55 @@ export default function AdminBottomNav({ badges = {} }: AdminBottomNavProps) {
       <div className={styles.spacer} />
 
       <nav className={styles.nav} aria-label="Navigasi utama admin">
-        {/* Glassmorphism background */}
-        <div className={styles.navBg} />
+        {/* Pil melayang ala Telegram */}
+        <div className={styles.navPill}>
+          {/* Glassmorphism background */}
+          <div className={styles.navBg} />
 
-        <div className={styles.navInner}>
-          {navItems.map((item) => {
-            const isActive =
-              pathname === item.href ||
-              (item.key !== 'beranda' && pathname.startsWith(item.href))
+          <div className={styles.navInner}>
+            {navItems.map((item) => {
+              const isActive =
+                pathname === item.href ||
+                (item.key !== 'beranda' && pathname.startsWith(item.href))
 
-            const badgeCount = badges[item.key] ?? item.badge ?? null
-            const label      = t(item.labelKey)
+              const badgeCount = badges[item.key] ?? item.badge ?? null
+              const label      = t(item.labelKey)
 
-            const wrapClass = [
-              styles.iconWrap,
-              item.center ? styles.iconWrapCenter : '',
-              isActive ? styles.iconWrapActive : '',
-            ].join(' ')
+              const itemClass = [
+                styles.navItem,
+                isActive ? styles.navItemActive : '',
+              ].join(' ')
 
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={styles.navItem}
-                aria-current={isActive ? 'page' : undefined}
-                aria-label={`${label}${badgeCount ? `, ${badgeCount} notifikasi` : ''}`}
-              >
-                <span className={wrapClass}>
-                  {item.icon(isActive)}
+              const wrapClass = [
+                styles.iconWrap,
+                item.center ? styles.iconWrapCenter : '',
+              ].join(' ')
 
-                  {badgeCount != null && badgeCount > 0 && (
-                    <span className={styles.badge} aria-hidden="true">
-                      {badgeCount > 99 ? '99+' : badgeCount}
-                    </span>
-                  )}
-                </span>
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className={itemClass}
+                  aria-current={isActive ? 'page' : undefined}
+                  aria-label={`${label}${badgeCount ? `, ${badgeCount} notifikasi` : ''}`}
+                >
+                  <span className={wrapClass}>
+                    {item.icon(isActive)}
 
-                <span className={`${styles.navLabel} ${isActive ? styles.navLabelActive : styles.navLabelInactive}`}>
-                  {label}
-                </span>
-              </Link>
-            )
-          })}
+                    {badgeCount != null && badgeCount > 0 && (
+                      <span className={styles.badge} aria-hidden="true">
+                        {badgeCount > 99 ? '99+' : badgeCount}
+                      </span>
+                    )}
+                  </span>
+
+                  <span className={`${styles.navLabel} ${isActive ? styles.navLabelActive : styles.navLabelInactive}`}>
+                    {label}
+                  </span>
+                </Link>
+              )
+            })}
+          </div>
         </div>
       </nav>
     </>
