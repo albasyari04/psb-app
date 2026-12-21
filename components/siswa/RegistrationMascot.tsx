@@ -549,6 +549,99 @@ function drawChecklist(
   })
 }
 
+// ── Gelembung ucapan (sprite) ───────────────────────────────────────────────────
+interface Bubble {
+  sprite: TT.Sprite
+  say(text: string, now: number, dur?: number): void
+  update(now: number): void
+}
+
+function makeBubble(T: ThreeNS): Bubble {
+  const mat = new T.SpriteMaterial({ transparent: true, depthTest: false, depthWrite: false, toneMapped: false, fog: false, opacity: 0 })
+  const sprite = new T.Sprite(mat)
+  sprite.renderOrder = 30
+  sprite.center.set(0.5, 0)
+  sprite.visible = false
+  let start = 0
+  let end = 0
+  let bw = 1
+  let bh = 1
+  return {
+    sprite,
+    say(text, now, dur = 3.6) {
+      const probe = mkCanvas(8, 8)
+      probe.g.font = FONT(34, 700)
+      const lines: string[] = []
+      let cur = ''
+      text.split(' ').forEach(word => {
+        const next = cur ? `${cur} ${word}` : word
+        if (cur && probe.g.measureText(next).width > 400) {
+          lines.push(cur)
+          cur = word
+        } else cur = next
+      })
+      if (cur) lines.push(cur)
+      const lw = Math.max(...lines.map(l => probe.g.measureText(l).width))
+      const W = Math.ceil(lw) + 56
+      const LH = 44
+      const BH = lines.length * LH + 26
+      const TAIL = 24
+      const { c, g } = mkCanvas(W, BH + TAIL + 8)
+      g.fillStyle = 'rgba(0,0,0,.16)'
+      rr(g, 3, 8, W - 6, BH, 26)
+      g.fill()
+      g.fillStyle = '#ffffff'
+      g.strokeStyle = '#cfe0d6'
+      g.lineWidth = 3
+      rr(g, 3, 2, W - 6, BH, 26)
+      g.fill()
+      g.stroke()
+      // ekor gelembung
+      g.beginPath()
+      g.moveTo(W / 2 - 15, BH)
+      g.lineTo(W / 2, BH + TAIL)
+      g.lineTo(W / 2 + 15, BH)
+      g.closePath()
+      g.fillStyle = '#ffffff'
+      g.fill()
+      g.beginPath()
+      g.moveTo(W / 2 - 15, BH + 1)
+      g.lineTo(W / 2, BH + TAIL)
+      g.lineTo(W / 2 + 15, BH + 1)
+      g.stroke()
+      g.fillStyle = '#ffffff'
+      g.fillRect(W / 2 - 13, BH - 3, 26, 6)
+      g.fillStyle = '#14231c'
+      g.font = FONT(34, 700)
+      g.textAlign = 'center'
+      g.textBaseline = 'middle'
+      lines.forEach((l, i) => g.fillText(l, W / 2, 2 + 13 + LH * (i + 0.5)))
+      const old = mat.map
+      mat.map = canvasTex(T, c)
+      mat.needsUpdate = true
+      if (old) old.dispose()
+      bw = c.width * 0.0105
+      bh = c.height * 0.0105
+      start = now
+      end = now + dur
+      sprite.visible = true
+    },
+    update(now) {
+      if (!sprite.visible) return
+      const left = end - now
+      if (left <= 0) {
+        sprite.visible = false
+        return
+      }
+      const pop = clamp((now - start) / 0.18, 0, 1)
+      const ease = 1 - Math.pow(1 - pop, 3)
+      mat.opacity = Math.min(ease, clamp(left / 0.4, 0, 1))
+      const k = 0.85 + 0.15 * ease
+      sprite.scale.set(bw * k, bh * k, 1)
+    },
+  }
+}
+
 // ── Label melayang (sprite) ─────────────────────────────────────────────────────
 interface Tag {
   sprite: TT.Sprite
@@ -611,11 +704,21 @@ interface Rig {
   /** night: 0 (siang) – 1 (malam), dipakai untuk menggelapkan karakter bergambar */
   update(dt: number, t: number, pose: RigPose, phase: number, night?: number): void
   setProps(pen: boolean, pad: boolean): void
+  /** menghadap kamera (karakter bergambar) */
+  face?(camera: TT.Camera): void
+  /** reaksi saat karakter diketuk */
+  poke?(): void
+  /** kursor sedang berada di atas karakter */
+  setHover?(on: boolean): void
+  /** arah pandang relatif terhadap karakter, -1..1 */
+  look?(x: number, y: number): void
 }
 
 /**
- * Gambar karakter (PNG transparan) yang diletakkan di folder  public/image/ .
- * Isi `null` / hapus baris untuk memakai karakter 3D bawaan (dibuat dari bentuk geometri).
+ * Gambar karakter (PNG transparan) di folder  public/image/ .  Gambar dipotong menjadi
+ * bagian-bagian bersendi (kepala, lengan, kaki, kelopak mata) lalu digerakkan secara real-time.
+ * Isi `null` untuk memakai karakter 3D bawaan (dibuat dari bentuk geometri).
+ * Catatan: titik-titik sendi di bawah (NPC_JOINT) mengacu ke gambar "santri 3D.png" 736×736.
  */
 const NPC_IMAGES: Record<PersonKind, string | null> = {
   student: '/image/santri 3D.png',
@@ -623,7 +726,7 @@ const NPC_IMAGES: Record<PersonKind, string | null> = {
   mother: null,
 }
 /** tinggi karakter bergambar di dunia 3D (satuan sama dengan bangunan) */
-const NPC_HEIGHT = 2.6
+const NPC_HEIGHT = 2.9
 
 // Tekstur sarung kotak-kotak cokelat
 function texPlaid(T: ThreeNS) {
@@ -1036,149 +1139,444 @@ function makeProceduralPerson(T: ThreeNS, kind: PersonKind): Rig {
 
 
 
-// Karakter dari gambar PNG: berdiri tegak menghadap kamera (billboard), bergerak lewat animasi tubuh.
-function makePerson(T: ThreeNS, kind: PersonKind): Rig {
-  const base = makeProceduralPerson(T, kind)
-  const src = NPC_IMAGES[kind]
-  if (!src || typeof document === 'undefined') return base
+// ══════════════════════════════════════════════════════════════════════════════
+//  Karakter boneka dari gambar PNG — bersendi, hidup, dan bisa diajak berinteraksi
+// ══════════════════════════════════════════════════════════════════════════════
+// Gambar dipotong menjadi bagian-bagian (badan, kepala, lengan, tangan, kaki, kelopak mata)
+// lalu digerakkan lewat sendi. Semua koordinat mengacu ke gambar "santri 3D.png" 736 × 736.
+const NPC_REF = 736
+const NPC_SPR = { top: 29, bottom: 704, cx: 370 } // tepi atas/bawah karakter & sumbu tengah (kaki)
+const NPC_JOINT = {
+  hem: { x: 370, y: 634 }, // poros badan (napas & ayunan) — tepat di ujung bawah sarung
+  neck: { x: 385, y: 314 }, // poros kepala
+  shoulder: { x: 268, y: 372 }, // poros lengan yang melambai
+  wrist: { x: 212, y: 336 }, // poros telapak tangan
+  ankleL: { x: 330, y: 650 },
+  ankleR: { x: 430, y: 648 },
+}
+const NPC_EYES = [
+  { x: 332, y: 200, rx: 30, ry: 29 },
+  { x: 434, y: 209, rx: 30, ry: 29 },
+]
+
+interface PuppetPart {
+  canvas: HTMLCanvasElement
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
+function makePuppetPerson(T: ThreeNS, src: string, fallback: Rig): Rig {
+  const PX = NPC_HEIGHT / (NPC_SPR.bottom - NPC_SPR.top) // satuan dunia per piksel gambar
+  const ORIGIN = { x: NPC_SPR.cx, y: NPC_SPR.bottom }
 
   const root = new T.Group()
-  root.add(base.root) // cadangan: tampil hanya bila gambar gagal dimuat
-
-  const mat = new T.SpriteMaterial({ transparent: true, alphaTest: 0.04, depthWrite: true })
-  const sprite = new T.Sprite(mat)
-  sprite.center.set(0.5, 0)
-  sprite.visible = false
-  root.add(sprite)
+  root.add(fallback.root) // cadangan: hanya tampil bila gambar gagal dimuat
+  const puppet = new T.Group() // selalu menghadap kamera
+  puppet.visible = false
+  root.add(puppet)
 
   // bayangan lembut di tanah
-  const { c: sc, g: sg } = mkCanvas(128, 128)
-  const grad = sg.createRadialGradient(64, 64, 4, 64, 64, 62)
+  const sh = mkCanvas(128, 128)
+  const grad = sh.g.createRadialGradient(64, 64, 4, 64, 64, 62)
   grad.addColorStop(0, 'rgba(0,0,0,.42)')
   grad.addColorStop(1, 'rgba(0,0,0,0)')
-  sg.fillStyle = grad
-  sg.fillRect(0, 0, 128, 128)
-  const shadowTex = new T.CanvasTexture(sc)
-  const shadow = new T.Mesh(
-    new T.PlaneGeometry(1, 1),
-    new T.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
-  )
+  sh.g.fillStyle = grad
+  sh.g.fillRect(0, 0, 128, 128)
+  const shadowMat = new T.MeshBasicMaterial({
+    map: new T.CanvasTexture(sh.c),
+    transparent: true,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+  })
+  const shadow = new T.Mesh(new T.PlaneGeometry(1, 1), shadowMat)
   shadow.rotation.x = -Math.PI / 2
   shadow.position.y = 0.025
+  shadow.renderOrder = 5
   shadow.visible = false
   root.add(shadow)
 
-  let W = NPC_HEIGHT * 0.51
-  const H = NPC_HEIGHT
-  let active = false
+  const mats: TT.MeshBasicMaterial[] = []
+  const tintDay = new T.Color(1, 1, 1)
+  const tintNight = new T.Color(0.5, 0.58, 0.82)
+
+  // ── Sendi (grup) & bagian (bidang bergambar) ──
+  type Pt = { x: number; y: number }
+  const joint = (parent: TT.Object3D, at: Pt, parentAt: Pt) => {
+    const g = new T.Group()
+    g.position.set((at.x - parentAt.x) * PX, (parentAt.y - at.y) * PX, 0)
+    parent.add(g)
+    return g
+  }
+  const attach = (g: TT.Object3D, at: Pt, part: PuppetPart, z: number, order: number, geo?: TT.BufferGeometry) => {
+    const tex = new T.CanvasTexture(part.canvas)
+    tex.colorSpace = T.SRGBColorSpace
+    tex.anisotropy = 4
+    const m = new T.MeshBasicMaterial({
+      map: tex,
+      transparent: true,
+      depthWrite: false,
+      toneMapped: false, // warna persis seperti gambar asli
+      side: T.DoubleSide,
+    })
+    mats.push(m)
+    const mesh = new T.Mesh(geo ?? new T.PlaneGeometry(part.w * PX, part.h * PX), m)
+    mesh.position.set((part.x + part.w / 2 - at.x) * PX, (at.y - (part.y + part.h / 2)) * PX, z)
+    mesh.renderOrder = order
+    g.add(mesh)
+    return mesh
+  }
+
+  const feetL = joint(puppet, NPC_JOINT.ankleL, ORIGIN)
+  const feetR = joint(puppet, NPC_JOINT.ankleR, ORIGIN)
+  const sway = joint(puppet, NPC_JOINT.hem, ORIGIN)
+  const head = joint(sway, NPC_JOINT.neck, NPC_JOINT.hem)
+  const arm = joint(sway, NPC_JOINT.shoulder, NPC_JOINT.hem)
+  const hand = joint(arm, NPC_JOINT.wrist, NPC_JOINT.shoulder)
+  const lids: TT.Group[] = []
+  const footL0 = feetL.position.clone()
+  const footR0 = feetR.position.clone()
+  const head0 = head.position.clone()
+
+  let ready = false
+
+  const build = (img: HTMLImageElement) => {
+    const w = img.naturalWidth
+    const h = img.naturalHeight
+    if (!w || !h) throw new Error('empty image')
+    const k = w / NPC_REF
+    const full = mkCanvas(w, h)
+    full.g.drawImage(img, 0, 0)
+    const sd = full.g.getImageData(0, 0, w, h).data
+
+    const skinAt = (i: number) => sd[i + 3] > 8 && sd[i] > sd[i + 1] + 14 && sd[i] > sd[i + 2] + 40
+    // area kepala (termasuk telinga & leher bagian atas); tangan yang melambai berada di luarnya
+    const inHead = (x: number, y: number) => x <= 540 && ((y < 322 && x >= 262) || (y < 256 && x >= 240))
+    // kepala berhenti tepat di garis dagu (elips) — leher & kerah tetap menjadi bagian badan
+    const headM = (x: number, y: number) => {
+      if (!inHead(x, y)) return 0
+      if (y < 214) return 1
+      if (y < 278 && (x < 286 || x > 478)) return 1 // telinga
+      const e = ((x - 388) / 124) ** 2 + ((y - 214) / 101) ** 2
+      return e <= 1 ? 1 : e >= 1.07 ? 0 : (1.07 - e) / 0.07
+    }
+    const handM = (x: number, y: number, i: number) =>
+      x >= 165 && x <= 272 && y >= 244 && y <= 342 && !inHead(x, y) && skinAt(i) ? (y <= 330 ? 1 : (342 - y) / 12) : 0
+    const armM = (x: number, y: number, i: number) =>
+      x >= 165 && x <= 300 && y >= 322 && y <= 420 && !inHead(x, y) && skinAt(i) ? 1 : 0
+    const baseM = (x: number, y: number, i: number) => {
+      if (inHead(x, y) && y < 316) return 1 - headM(x, y) // leher & kerah tetap ada di badan
+      if (armM(x, y, i) > 0 || handM(x, y, i) > 0) return 0
+      if (y >= 636 && x >= 240 && x <= 500) return 0 // kaki dipisah
+      return 1
+    }
+
+    const cut = (x0: number, y0: number, x1: number, y1: number, m: (x: number, y: number, i: number) => number): PuppetPart => {
+      const ix0 = Math.max(0, Math.floor(x0 * k))
+      const iy0 = Math.max(0, Math.floor(y0 * k))
+      const ix1 = Math.min(w, Math.ceil(x1 * k))
+      const iy1 = Math.min(h, Math.ceil(y1 * k))
+      const cw = ix1 - ix0
+      const ch = iy1 - iy0
+      const out = mkCanvas(cw, ch)
+      const od = out.g.createImageData(cw, ch)
+      for (let y = 0; y < ch; y++) {
+        for (let x = 0; x < cw; x++) {
+          const i = ((iy0 + y) * w + (ix0 + x)) * 4
+          const j = (y * cw + x) * 4
+          const a = m((ix0 + x) / k, (iy0 + y) / k, i)
+          od.data[j] = sd[i]
+          od.data[j + 1] = sd[i + 1]
+          od.data[j + 2] = sd[i + 2]
+          od.data[j + 3] = sd[i + 3] * a
+        }
+      }
+      out.g.putImageData(od, 0, 0)
+      return { canvas: out.c, x: ix0 / k, y: iy0 / k, w: cw / k, h: ch / k }
+    }
+    const avg = (x: number, y: number) => {
+      let r = 0, g = 0, b = 0, n = 0
+      for (let dy = -2; dy <= 2; dy++) {
+        for (let dx = -2; dx <= 2; dx++) {
+          const i = (Math.round(y * k + dy) * w + Math.round(x * k + dx)) * 4
+          r += sd[i]; g += sd[i + 1]; b += sd[i + 2]; n++
+        }
+      }
+      return [Math.round(r / n), Math.round(g / n), Math.round(b / n)]
+    }
+
+    // urutan gambar (belakang → depan): kaki, lengan, tangan, badan, kepala, kelopak mata
+    const footLPart = cut(246, 618, 374, 708, () => 1)
+    const footRPart = cut(392, 618, 496, 708, () => 1)
+    attach(feetL, NPC_JOINT.ankleL, footLPart, -0.04, 8)
+    attach(feetR, NPC_JOINT.ankleR, footRPart, -0.04, 8)
+
+    const armPart = cut(165, 322, 302, 422, (x, y, i) => armM(x, y, i))
+    {
+      // perpanjang kulit lengan sampai ke bawah lengan baju agar tidak bolong saat berputar
+      const sk = avg(238, 372)
+      const ctx = armPart.canvas.getContext('2d') as CanvasRenderingContext2D
+      ctx.globalCompositeOperation = 'destination-over'
+      ctx.fillStyle = `rgb(${sk[0]},${sk[1]},${sk[2]})`
+      ctx.beginPath()
+      ctx.arc((NPC_JOINT.shoulder.x - armPart.x) * k, (NPC_JOINT.shoulder.y - armPart.y) * k, 22 * k, 0, Math.PI * 2)
+      ctx.fill()
+    }
+    attach(arm, NPC_JOINT.shoulder, armPart, -0.03, 9)
+    attach(hand, NPC_JOINT.wrist, cut(165, 244, 274, 344, (x, y, i) => handM(x, y, i)), -0.025, 10)
+
+    const basePart = cut(0, 0, NPC_REF, NPC_REF, (x, y, i) => baseM(x, y, i))
+    {
+      // leher berwarna rata di belakang dagu: saat kepala menoleh, yang terlihat adalah leher (bukan sisa dagu)
+      const nk = avg(374, 325)
+      const ctx = basePart.canvas.getContext('2d') as CanvasRenderingContext2D
+      ctx.globalCompositeOperation = 'destination-over'
+      ctx.fillStyle = `rgb(${nk[0]},${nk[1]},${nk[2]})`
+      ctx.fillRect(342 * k, 292 * k, 70 * k, 30 * k)
+    }
+    attach(sway, NPC_JOINT.hem, basePart, 0, 11)
+
+    // kepala dilengkungkan seperti kubah: saat diputar, hidung/mata bergeser lebih jauh daripada
+    // telinga dan tepi topi → terlihat benar-benar menoleh, bukan sekadar bergeser
+    const domeZ = (px: number, py: number) => {
+      const a = (px - 388) / 135
+      const b = (py - 175) / 170
+      return 72 * Math.sqrt(Math.max(0, 1 - a * a - b * b))
+    }
+    const headPart = cut(240, 25, 541, 323, (x, y) => headM(x, y))
+    const headGeo = new T.PlaneGeometry(headPart.w * PX, headPart.h * PX, 40, 40)
+    const hpos = headGeo.attributes.position
+    for (let i = 0; i < hpos.count; i++) {
+      const px = headPart.x + headPart.w / 2 + hpos.getX(i) / PX
+      const py = headPart.y + headPart.h / 2 - hpos.getY(i) / PX
+      hpos.setZ(i, domeZ(px, py) * PX)
+    }
+    hpos.needsUpdate = true
+    attach(head, NPC_JOINT.neck, headPart, 0.03, 12, headGeo)
+
+    // kelopak mata (untuk berkedip): elips warna kulit sekitar mata
+    NPC_EYES.forEach(e => {
+      // warna kelopak = campuran kulit di bawah mata & di sisi hidung → senada dengan pipi (gelap di sisi luar)
+      const dir = e.x < 384 ? 1 : -1
+      const below = avg(e.x, e.y + e.ry + 8)
+      const inner = avg(e.x + dir * (e.rx + 16), e.y)
+      const outer = avg(e.x - dir * (e.rx + 8), e.y)
+      const mix = (a: number[], b: number[]) => `rgb(${(a[0] + b[0]) >> 1},${(a[1] + b[1]) >> 1},${(a[2] + b[2]) >> 1})`
+      const cv = mkCanvas(96, 96)
+      const g = cv.g
+      const gr = g.createLinearGradient(dir > 0 ? 6 : 90, 0, dir > 0 ? 90 : 6, 0)
+      gr.addColorStop(0, mix(outer, below))
+      gr.addColorStop(1, mix(inner, below))
+      g.fillStyle = gr
+      g.beginPath()
+      g.ellipse(48, 48, 46, 46, 0, 0, Math.PI * 2)
+      g.fill()
+      g.strokeStyle = 'rgba(60,32,22,.9)'
+      g.lineWidth = 5
+      g.lineCap = 'round'
+      g.beginPath()
+      g.moveTo(16, 52)
+      g.quadraticCurveTo(48, 72, 80, 52)
+      g.stroke()
+      const lid = joint(head, { x: e.x, y: e.y - e.ry }, NPC_JOINT.neck)
+      const part: PuppetPart = { canvas: cv.c, x: e.x - e.rx, y: e.y - e.ry, w: e.rx * 2, h: e.ry * 2 }
+      attach(lid, { x: e.x, y: e.y - e.ry }, part, domeZ(e.x, e.y) * PX + 0.012, 13)
+      lid.scale.y = 0.001
+      lids.push(lid)
+    })
+  }
+
+  // ── Keadaan gerak & interaksi ──
+  const st = { hop: 0, sx: 1, sy: 1, tilt: 0, nod: 0, lookX: 0, lookY: 0, wave: 0.25, fa: 0, fb: 0, flip: 1 }
+  let pokeAge = 99 // detik sejak karakter diketuk
+  let hovering = false
+  let lookTX = 0
+  let lookTY = 0
+  let nextBlink = 1.2
+  let blinkAge = 99
+  let nextIdleWave = 5
+  let idleWaveUntil = 0
+  const qa = new T.Quaternion()
+  const qb = new T.Quaternion()
+  const eu = new T.Euler()
 
   const img = new Image()
   img.onload = () => {
-    // potong bagian transparan di sekeliling agar kaki tepat menyentuh tanah
-    const w = img.naturalWidth
-    const h = img.naturalHeight
-    const tmp = mkCanvas(w, h)
-    tmp.g.drawImage(img, 0, 0)
-    const data = tmp.g.getImageData(0, 0, w, h).data
-    let x0 = w, y0 = h, x1 = 0, y1 = 0
-    for (let y = 0; y < h; y++) {
-      for (let x = 0; x < w; x++) {
-        if (data[(y * w + x) * 4 + 3] > 12) {
-          if (x < x0) x0 = x
-          if (x > x1) x1 = x
-          if (y < y0) y0 = y
-          if (y > y1) y1 = y
-        }
-      }
+    try {
+      build(img)
+    } catch {
+      return // gambar tak bisa dibaca → tetap pakai karakter cadangan
     }
-    if (x1 <= x0 || y1 <= y0) return
-    const cw = x1 - x0 + 1
-    const ch = y1 - y0 + 1
-    const out = mkCanvas(cw, ch)
-    out.g.drawImage(tmp.c, x0, y0, cw, ch, 0, 0, cw, ch)
-    const tex = new T.CanvasTexture(out.c)
-    tex.colorSpace = T.SRGBColorSpace
-    tex.anisotropy = 4
-    mat.map = tex
-    mat.needsUpdate = true
-    W = H * (cw / ch)
-    shadow.scale.set(W * 0.95, W * 0.5, 1)
-    active = true
-    sprite.visible = true
+    ready = true
+    puppet.visible = true
+    fallback.root.visible = false
+    const wd = (NPC_SPR.bottom - NPC_SPR.top) * 0.5 * PX
+    shadow.scale.set(wd * 1.5, wd * 0.8, 1)
     shadow.visible = true
-    base.root.visible = false
-  }
-  img.onerror = () => {
-    active = false // tetap pakai karakter geometri
   }
   img.src = encodeURI(src)
-
-  let flip = 1
-  const tintDay = new T.Color(1, 1, 1)
-  const tintNight = new T.Color(0.5, 0.58, 0.82)
 
   return {
     root,
     update(dt, t, pose, phase, night = 0) {
-      if (!active) {
-        base.update(dt, t, pose, phase)
+      if (!ready) {
+        fallback.update(dt, t, pose, phase)
         return
       }
-      let hop = 0
-      let tilt = 0
-      let sx = 1
-      let sy = 1
+      pokeAge += dt
+      const poked = pokeAge < 1.8
+
+      // target gerak menurut pose
+      let waveT = 0.25
+      let hopT = 0
+      let tiltT = 0
+      let nodT = 0
+      let fa = 0
+      let fb = 0
       switch (pose) {
         case 'walk': {
           const c = Math.abs(Math.cos(phase))
-          hop = c * 0.15
-          tilt = Math.sin(phase) * 0.07
-          sy = 1 + (1 - c) * -0.03
-          sx = 1 + (1 - c) * 0.025
+          hopT = c * 0.14
+          tiltT = Math.sin(phase) * 0.05
+          waveT = 0.5
+          fa = Math.max(0, Math.sin(phase))
+          fb = Math.max(0, -Math.sin(phase))
           break
         }
         case 'write':
-          hop = Math.abs(Math.sin(t * 14)) * 0.02
-          tilt = 0.05 + Math.sin(t * 10) * 0.015
+          nodT = 0.55 + Math.sin(t * 14) * 0.12
+          tiltT = 0.03
+          waveT = 0.12
           break
-        case 'hold':
-          sy = 1 + Math.sin(t * 2) * 0.012
-          tilt = Math.sin(t * 1.3) * 0.015
+        case 'cheer':
+          hopT = Math.abs(Math.sin(t * 6)) * 0.5
+          tiltT = Math.sin(t * 8) * 0.06
+          waveT = 1
           break
         case 'point':
-          tilt = -0.05 + Math.sin(t * 3) * 0.02
-          sy = 1 + Math.sin(t * 2.2) * 0.01
+          tiltT = -0.04
+          waveT = 0.6
           break
         case 'wave':
         case 'waveB':
-          tilt = Math.sin(t * 7 + (pose === 'waveB' ? 1 : 0)) * 0.05
-          hop = Math.abs(Math.sin(t * 3.5)) * 0.05
+          waveT = 1
+          hopT = Math.abs(Math.sin(t * 3.5)) * 0.04
           break
-        case 'cheer': {
-          const j = Math.abs(Math.sin(t * 6))
-          hop = j * 0.6
-          tilt = Math.sin(t * 8) * 0.08
-          sy = 1 + (j < 0.15 ? -0.07 : 0.03)
-          sx = 1 + (j < 0.15 ? 0.06 : -0.02)
+        default:
           break
-        }
       }
-      // menghadap arah jalan: cerminkan gambar saat berjalan ke kiri (dengan putaran halus)
-      const face = Math.sin(root.rotation.y)
-      const targetFlip = pose === 'walk' && face < -0.3 ? -1 : 1
-      flip = damp(flip, targetFlip, 14, dt)
-      sprite.position.y = hop - 0.02
-      sprite.scale.set(W * sx * flip, H * sy, 1)
-      mat.rotation = tilt * flip
-      mat.color.copy(tintDay).lerp(tintNight, night)
-      shadow.scale.set(W * 0.95 * (1 - hop * 0.35), W * 0.5 * (1 - hop * 0.35), 1)
-      ;(shadow.material as TT.MeshBasicMaterial).opacity = 1 - hop * 0.6
+      if (t > nextIdleWave) {
+        idleWaveUntil = t + 2
+        nextIdleWave = t + 7 + Math.random() * 5
+      }
+      if (pose === 'hold' && t < idleWaveUntil) waveT = Math.max(waveT, 0.8)
+      if (hovering) waveT = Math.max(waveT, 0.7)
+      let squashT = 0
+      if (poked) {
+        waveT = 1
+        hopT += Math.abs(Math.sin(pokeAge * 5.5)) * 0.34 * clamp(1 - pokeAge / 1.6, 0, 1)
+        if (pokeAge < 1.4 && Math.abs(Math.sin(pokeAge * 5.5)) < 0.12) squashT = 1
+      }
+      if (pose === 'cheer' && Math.abs(Math.sin(t * 6)) < 0.12) squashT = 1
+
+      // ── haluskan ──
+      st.hop = damp(st.hop, hopT, 22, dt)
+      st.tilt = damp(st.tilt, tiltT, 10, dt)
+      st.nod = damp(st.nod, nodT, 9, dt)
+      st.wave = damp(st.wave, waveT, 6, dt)
+      st.fa = damp(st.fa, fa, 18, dt)
+      st.fb = damp(st.fb, fb, 18, dt)
+      st.sy = damp(st.sy, squashT ? 0.93 : 1, 24, dt)
+      st.sx = damp(st.sx, squashT ? 1.05 : 1, 24, dt)
+      st.lookX = damp(st.lookX, lookTX, 6, dt)
+      st.lookY = damp(st.lookY, lookTY, 6, dt)
+
+      // menghadap arah jalan: cerminkan gambar saat berjalan ke kiri
+      const facing = Math.sin(root.rotation.y)
+      st.flip = damp(st.flip, pose === 'walk' && facing < -0.3 ? -1 : 1, 14, dt)
+
+      // badan: napas + ayunan
+      const breath = Math.sin(t * 2.2)
+      sway.scale.set(1 + breath * 0.004, 1 + breath * 0.009, 1)
+      sway.rotation.z = st.tilt + Math.sin(t * 0.9) * 0.008
+
+      // kepala: menoleh mengikuti kursor / arah jalan, melirik sendiri saat diam, mengangguk saat menulis
+      const side = st.flip < 0 ? -1 : 1 // gambar dicerminkan saat berjalan ke kiri
+      const idle = Math.abs(lookTX) < 0.05 && pose !== 'walk'
+      const wander = idle ? Math.sin(t * 0.5) * 0.24 + Math.sin(t * 0.19 + 1) * 0.18 : 0
+      const yawT = (pose === 'walk' ? 0.34 : 0) + (st.lookX * 0.6 + wander) * side
+      head.rotation.y = clamp(yawT, -0.75, 0.75)
+      head.rotation.x = st.nod * 0.5 - st.lookY * 0.2 + Math.sin(t * 0.7) * 0.02
+      head.rotation.z = st.lookX * -0.05 * side + Math.sin(t * 1.1) * 0.012 + st.tilt * 0.5
+      head.position.x = head0.x
+      head.position.y = head0.y + breath * 0.006
+
+      // lengan & telapak tangan melambai
+      const a = st.wave
+      arm.rotation.z = -0.1 * a + Math.sin(t * 6.2) * 0.07 * a
+      hand.rotation.z = 0.04 + Math.sin(t * 9.5) * 0.5 * a
+
+      // kaki bergantian saat berjalan
+      feetL.position.set(footL0.x + st.fa * 0.05, footL0.y + st.fa * 0.16, 0)
+      feetR.position.set(footR0.x - st.fb * 0.05, footR0.y + st.fb * 0.16, 0)
+      feetL.rotation.z = -st.fa * 0.22
+      feetR.rotation.z = st.fb * 0.22
+
+      // berkedip
+      if (t > nextBlink) {
+        blinkAge = 0
+        nextBlink = t + 2.4 + Math.random() * 2.6
+      }
+      blinkAge += dt
+      const bl = blinkAge < 0.16 ? Math.sin((blinkAge / 0.16) * Math.PI) : 0
+      lids.forEach(l => l.scale.set(1, Math.max(0.001, bl), 1))
+
+      // seluruh boneka
+      puppet.position.y = st.hop
+      puppet.scale.set(st.flip * st.sx, st.sy, 1)
+
+      // siang / malam
+      mats.forEach(m => m.color.copy(tintDay).lerp(tintNight, night))
+      const sq = 1 - st.hop * 0.35
+      shadow.scale.x = (NPC_HEIGHT * 0.38 * 1.5) * sq
+      shadow.scale.y = (NPC_HEIGHT * 0.38 * 0.8) * sq
+      shadowMat.opacity = 1 - st.hop * 0.7
     },
     setProps(p, d) {
-      base.setProps(p, d)
+      fallback.setProps(p, d)
+    },
+    face(cam) {
+      if (!ready) return
+      eu.setFromQuaternion(cam.quaternion, 'YXZ')
+      eu.set(eu.x * 0.75, eu.y, 0, 'YXZ') // berdiri tegak, condong sebagian ke arah kamera
+      qa.setFromEuler(eu)
+      root.getWorldQuaternion(qb).invert()
+      puppet.quaternion.copy(qb.multiply(qa))
+    },
+    poke() {
+      pokeAge = 0
+    },
+    setHover(on) {
+      hovering = on
+    },
+    look(x, y) {
+      lookTX = clamp(x, -1, 1)
+      lookTY = clamp(y, -1, 1)
     },
   }
 }
+
+// Karakter dari gambar bila tersedia; jika tidak, pakai model 3D bawaan
+function makePerson(T: ThreeNS, kind: PersonKind): Rig {
+  const fallback = makeProceduralPerson(T, kind)
+  const src = NPC_IMAGES[kind]
+  if (!src || typeof document === 'undefined') return fallback
+  return makePuppetPerson(T, src, fallback)
+}
+
 
 // ══════════════════════════════════════════════════════════════════════════════
 //  Noise, tekstur prosedural, dan pembangun geometri (pohon kelapa, pepohonan, pulau, atap, perahu)
@@ -2001,7 +2399,7 @@ function createWorld(T: ThreeNS, host: HTMLElement, init: SceneState, initView: 
   renderer.toneMapping = T.ACESFilmicToneMapping
   renderer.toneMappingExposure = 1.0
   renderer.shadowMap.enabled = true
-  renderer.shadowMap.type = T.PCFSoftShadowMap
+  renderer.shadowMap.type = T.PCFShadowMap
   const canvas = renderer.domElement
   canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:pan-y;cursor:grab;'
   host.appendChild(canvas)
@@ -3203,35 +3601,140 @@ function createWorld(T: ThreeNS, host: HTMLElement, init: SceneState, initView: 
   const tmpA = new T.Vector3()
   const tmpB = new T.Vector3()
 
-  // ── Interaksi geser (orbit ringan) ──
+  // ── Interaksi: geser (orbit ringan), ketuk karakter, sorot kursor ──
+  type ActorKey = 'student' | 'father' | 'mother'
+  const actors: Record<ActorKey, Rig> = { student, father, mother }
+  const actorKeys: ActorKey[] = ['student', 'father', 'mother']
+  const boostUntil: Record<ActorKey, number> = { student: -1, father: -1, mother: -1 }
+  const tapCount: Record<ActorKey, number> = { student: 0, father: 0, mother: 0 }
+  const bubble = makeBubble(T)
+  scene.add(bubble.sprite)
+  let bubbleOwner: ActorKey = 'student'
+  let hoverKey: ActorKey | null = null
+  const pointer = { x: 0, y: 0, last: -99 }
+  let viewW = 1
+  let viewH = 1
+  const wpos = new T.Vector3()
+  const ppos = new T.Vector3()
+
+  const sayAs = (key: ActorKey, text: string, dur = 3.6) => {
+    bubbleOwner = key
+    bubble.say(text, time, dur)
+  }
+
+  // karakter mana (jika ada) yang berada di titik layar ini
+  const hitActor = (cx: number, cy: number): ActorKey | null => {
+    const r = canvas.getBoundingClientRect()
+    const mx = cx - r.left
+    const my = cy - r.top
+    for (const key of actorKeys) {
+      actors[key].root.getWorldPosition(wpos)
+      ppos.copy(wpos).project(camera)
+      if (ppos.z > 1) continue
+      const fx = (ppos.x * 0.5 + 0.5) * r.width
+      const fy = (-ppos.y * 0.5 + 0.5) * r.height
+      ppos.copy(wpos)
+      ppos.y += NPC_HEIGHT + 0.1
+      ppos.project(camera)
+      const ty = (-ppos.y * 0.5 + 0.5) * r.height
+      const hh = fy - ty
+      if (hh < 6) continue
+      if (Math.abs(mx - fx) <= hh * 0.34 + 10 && my >= ty - 10 && my <= fy + 10) return key
+    }
+    return null
+  }
+
+  const setHover = (key: ActorKey | null) => {
+    if (key === hoverKey) return
+    if (hoverKey) actors[hoverKey].setHover?.(false)
+    hoverKey = key
+    if (key) actors[key].setHover?.(true)
+    if (!pinned) canvas.style.cursor = key ? 'pointer' : 'grab'
+  }
+
+  // ucapan karakter saat diketuk (bergantian)
+  const tipFor = (key: ActorKey): string => {
+    const id = !S.isEn
+    const n = tapCount[key]++
+    if (key === 'father') {
+      return (id ? ['Semoga sukses, Nak! 🤲', 'Bapak bangga padamu 💚'] : ['Good luck, dear! 🤲', "Dad's proud of you 💚"])[n % 2]
+    }
+    if (key === 'mother') {
+      return (id ? ['Hati-hati ya, Nak 💕', 'Ibu doakan yang terbaik 🤲'] : ['Take care, dear 💕', 'Mom prays for you 🤲'])[n % 2]
+    }
+    if (S.success) return id ? 'Alhamdulillah, berhasil! 🎉' : 'Alhamdulillah, done! 🎉'
+    const list = [
+      id ? "Assalamu'alaikum! 👋" : 'Hello there! 👋',
+      MESSAGES[S.step].text[id ? 'id' : 'en'],
+      id ? 'Semangat ya, sedikit lagi! 💪' : "Keep going, you're almost there! 💪",
+      id ? 'Ketuk aku lagi, hehe 😄' : 'Tap me again, hehe 😄',
+    ]
+    return list[n % list.length]
+  }
+  const tap = (key: ActorKey) => {
+    const rig = actors[key]
+    if (rig.poke) rig.poke()
+    else boostUntil[key] = time + 1.6 // karakter cadangan: bersorak sebentar
+    sayAs(key, tipFor(key))
+  }
+
   let dragX = 0
+  let downX = 0
+  let downY = 0
+  let downAt = 0
   const onDown = (e: PointerEvent) => {
     pinned = true
     dragX = e.clientX
+    downX = e.clientX
+    downY = e.clientY
+    downAt = performance.now()
+    const r = canvas.getBoundingClientRect()
+    pointer.x = e.clientX - r.left
+    pointer.y = e.clientY - r.top
+    pointer.last = time
     canvas.style.cursor = 'grabbing'
     try { canvas.setPointerCapture(e.pointerId) } catch { /* abaikan */ }
   }
   const onMove = (e: PointerEvent) => {
-    if (!pinned) return
+    const r = canvas.getBoundingClientRect()
+    pointer.x = e.clientX - r.left
+    pointer.y = e.clientY - r.top
+    pointer.last = time
+    if (!pinned) {
+      setHover(e.pointerType === 'mouse' ? hitActor(e.clientX, e.clientY) : null)
+      return
+    }
     const dx = e.clientX - dragX
     dragX = e.clientX
     yawTarget = clamp(yawTarget - dx * 0.006, -0.75, 0.75)
   }
   const onUp = (e: PointerEvent) => {
+    const wasTap = pinned && Math.hypot(e.clientX - downX, e.clientY - downY) < 9 && performance.now() - downAt < 700
     pinned = false
     yawTarget = 0
-    canvas.style.cursor = 'grab'
     try { canvas.releasePointerCapture(e.pointerId) } catch { /* abaikan */ }
+    if (wasTap) {
+      const key = hitActor(e.clientX, e.clientY)
+      if (key) tap(key)
+    }
+    canvas.style.cursor = hoverKey ? 'pointer' : 'grab'
+  }
+  const onLeave = () => {
+    pointer.last = -99
+    setHover(null)
   }
   canvas.addEventListener('pointerdown', onDown)
   canvas.addEventListener('pointermove', onMove)
   canvas.addEventListener('pointerup', onUp)
   canvas.addEventListener('pointercancel', onUp)
+  canvas.addEventListener('pointerleave', onLeave)
 
   // ── Ukuran ──
   const resize = () => {
     const w = Math.max(host.clientWidth, 1)
     const h = Math.max(host.clientHeight, 1)
+    viewW = w
+    viewH = h
     renderer.setSize(w, h, false)
     const aspect = w / h
     camera.aspect = aspect
@@ -3381,6 +3884,7 @@ function createWorld(T: ThreeNS, host: HTMLElement, init: SceneState, initView: 
         walk.active = false
         charX = walk.to
         idleClock = 0
+        if (!S.success && MESSAGES[S.step]) sayAs('student', MESSAGES[S.step].title[S.isEn ? 'en' : 'id'], 3)
       }
     } else {
       idleClock += dt
@@ -3393,16 +3897,33 @@ function createWorld(T: ThreeNS, host: HTMLElement, init: SceneState, initView: 
     else if (walk.active) pose = 'walk'
     else if (typing || S.loading) pose = 'write'
     else if (pose === 'walk') pose = 'hold'
+    if (!student.poke && time < boostUntil.student) pose = 'cheer'
     student.setProps(pose === 'write', pose === 'write' || pose === 'hold')
     const targetFace = walk.active ? (walk.dir === 1 ? Math.PI / 2 : -Math.PI / 2) : S.success ? 0 : 0.45
     faceY = damp(faceY, targetFace, 9, dt)
     student.root.position.set(charX, SIDEWALK_H, Z_WALK)
     student.root.rotation.y = faceY
+    // pandangan mengikuti kursor / sentuhan terakhir
+    if (student.look) {
+      let lx = 0
+      let ly = 0
+      if (time - pointer.last < 4) {
+        wpos.copy(student.root.position).project(camera)
+        const sx = (wpos.x * 0.5 + 0.5) * viewW
+        const sy = (-wpos.y * 0.5 + 0.5) * viewH
+        lx = (pointer.x - sx) / (viewW * 0.45)
+        ly = -(pointer.y - sy + 70) / (viewH * 0.45)
+      }
+      student.look(lx, ly)
+    }
+    student.face?.(camera)
     student.update(dt, time, pose, phase, night)
 
     // orang tua melambai
-    father.update(dt, time, S.step === 4 || S.success ? 'wave' : 'hold', 0, night)
-    mother.update(dt, time, S.step === 4 || S.success ? 'waveB' : 'hold', 0, night)
+    const parentPose = (k: 'father' | 'mother'): RigPose =>
+      time < boostUntil[k] ? 'cheer' : S.step === 4 || S.success ? (k === 'father' ? 'wave' : 'waveB') : 'hold'
+    father.update(dt, time, parentPose('father'), 0, night)
+    mother.update(dt, time, parentPose('mother'), 0, night)
     hearts.forEach(h => {
       const p = (time * 0.35 + h.off) % 1
       h.sp.position.set(h.x, 4.2 + p * 2.8, 4.4)
@@ -3411,6 +3932,13 @@ function createWorld(T: ThreeNS, host: HTMLElement, init: SceneState, initView: 
 
     // label di atas kepala
     tagMe.sprite.position.set(charX, SIDEWALK_H + 3.55, Z_WALK)
+
+    // gelembung ucapan mengikuti pembicaranya
+    if (bubble.sprite.visible) {
+      actors[bubbleOwner].root.getWorldPosition(wpos)
+      bubble.sprite.position.set(wpos.x, wpos.y + (bubbleOwner === 'student' ? 4.05 : 5.15), wpos.z)
+      bubble.update(time)
+    }
 
     // pin berayun
     if (pinGroup) {
@@ -3565,6 +4093,7 @@ function createWorld(T: ThreeNS, host: HTMLElement, init: SceneState, initView: 
         walkIdSeen = s.walkId
         startWalk(stopX(s.step), s.walkDur)
       }
+      if (s.success && !prev.success) sayAs('student', `${MSG_SUCCESS.title[s.isEn ? 'en' : 'id']} 🎉`, 4.5)
       if (s.activeField && s.activeField !== prev.activeField) typingUntil = time + 1.1
       if (s.pose === 'write') typingUntil = Math.max(typingUntil, time + 1.1)
       refreshPanels(true)
@@ -3581,6 +4110,7 @@ function createWorld(T: ThreeNS, host: HTMLElement, init: SceneState, initView: 
       canvas.removeEventListener('pointermove', onMove)
       canvas.removeEventListener('pointerup', onUp)
       canvas.removeEventListener('pointercancel', onUp)
+      canvas.removeEventListener('pointerleave', onLeave)
       canvas.removeEventListener('webglcontextlost', onLost)
       const disposed = new Set<unknown>()
       scene.traverse(o => {
