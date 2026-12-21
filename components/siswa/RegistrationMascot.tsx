@@ -608,40 +608,75 @@ type RigPose = PoseKey | 'waveB'
 
 interface Rig {
   root: TT.Group
-  update(dt: number, t: number, pose: RigPose, phase: number): void
+  /** night: 0 (siang) – 1 (malam), dipakai untuk menggelapkan karakter bergambar */
+  update(dt: number, t: number, pose: RigPose, phase: number, night?: number): void
   setProps(pen: boolean, pad: boolean): void
 }
 
-function makePerson(T: ThreeNS, kind: PersonKind): Rig {
+/**
+ * Gambar karakter (PNG transparan) yang diletakkan di folder  public/image/ .
+ * Isi `null` / hapus baris untuk memakai karakter 3D bawaan (dibuat dari bentuk geometri).
+ */
+const NPC_IMAGES: Record<PersonKind, string | null> = {
+  student: '/image/santri 3D.png',
+  father: null,
+  mother: null,
+}
+/** tinggi karakter bergambar di dunia 3D (satuan sama dengan bangunan) */
+const NPC_HEIGHT = 2.6
+
+// Tekstur sarung kotak-kotak cokelat
+function texPlaid(T: ThreeNS) {
+  const { c, g } = mkCanvas(128, 128)
+  g.fillStyle = '#7b4a28'
+  g.fillRect(0, 0, 128, 128)
+  g.fillStyle = 'rgba(40,18,6,.55)'
+  for (let i = 0; i < 4; i++) {
+    g.fillRect(i * 32 + 4, 0, 14, 128)
+    g.fillRect(0, i * 32 + 4, 128, 14)
+  }
+  g.fillStyle = 'rgba(205,155,105,.2)'
+  for (let i = 0; i < 4; i++) {
+    g.fillRect(i * 32 + 24, 0, 3, 128)
+    g.fillRect(0, i * 32 + 24, 128, 3)
+  }
+  return canvasTex(T, c, [1, 1])
+}
+
+// Karakter kartun 3D bergaya "Pixar": kepala besar, mata besar berkilau, telinga besar, pipi bulat.
+function makeProceduralPerson(T: ThreeNS, kind: PersonKind): Rig {
   const female = kind === 'mother'
   const root = new T.Group()
   const body = new T.Group()
   root.add(body)
-  root.scale.setScalar(0.95)
+  root.scale.setScalar(1.03)
 
   // ── Material ───────────────────────────────────────────────────────────────
   const std = (color: string, o: TT.MeshStandardMaterialParameters = {}) =>
     new T.MeshStandardMaterial({ color, roughness: 0.85, ...o })
-  const skin = std(female ? '#efc4a2' : kind === 'father' ? '#d6a077' : '#e8b88f', {
-    roughness: 0.5,
-    emissive: new T.Color('#3a1608'),
+  const skin = std(female ? '#f2c4a2' : kind === 'father' ? '#dba67e' : '#f0b78e', {
+    roughness: 0.62,
+    emissive: new T.Color('#4a1c0a'),
     emissiveIntensity: 0.1,
   })
   const dark = std('#15120f', { roughness: 0.5 })
-  const hairM = std('#17120d', { roughness: 0.7 })
-  const lipM = std(female ? '#c2455e' : '#b5645e', { roughness: 0.4 })
-  const eyeWhite = std('#f6f4ef', { roughness: 0.3 })
-  const irisM = std(female ? '#2b1a10' : '#3a2514', { roughness: 0.25 })
+  const hairM = std('#1a130e', { roughness: 0.7 })
+  const browM = std('#2a1a12', { roughness: 0.7 })
+  const eyeWhite = std('#fbfaf6', { roughness: 0.25 })
+  const irisM = std('#3b2417', { roughness: 0.2 })
+  const earInM = std('#e79a85', { roughness: 0.8 })
+  const noseM = std('#eaa07f', { roughness: 0.6 })
+  const blushM = std('#f08a7e', { roughness: 0.9, transparent: true, opacity: 0.35 })
   const O = {
-    student: { shirt: '#f4f7f5', pants: '#2b3242', trim: '#0f6b4a', shoe: '#f1f1ee' },
-    father: { shirt: '#127552', pants: '#2a2f3a', trim: '#f2b705', shoe: '#1b1b1b' },
-    mother: { shirt: '#d9577a', pants: '#d9577a', trim: '#f7d9e1', shoe: '#2a2020' },
+    student: { shirt: '#a9c994', trim: '#8fb27b', pants: '#2b3242' },
+    father: { shirt: '#2f8f66', trim: '#f2b705', pants: '#2a2f3a' },
+    mother: { shirt: '#d9577a', trim: '#f7d9e1', pants: '#d9577a' },
   }[kind]
-  const shirtM = std(O.shirt, { side: T.DoubleSide })
+  const shirtM = std(O.shirt, { side: T.DoubleSide, roughness: 0.9 })
   const pantsM = std(O.pants)
   const trimM = std(O.trim, { roughness: 0.6 })
-  const shoeM = std(O.shoe, { roughness: 0.6 })
-  const goldM = std('#d4a017', { metalness: 0.5, roughness: 0.4 })
+  const shoeM = std(female ? '#2a2020' : '#1b1b1b', { roughness: 0.6 })
+  const sandalM = std('#6b3f23', { roughness: 0.55 })
 
   const add = (
     geo: TT.BufferGeometry, m: TT.Material, x: number, y: number, z: number,
@@ -656,74 +691,98 @@ function makePerson(T: ThreeNS, kind: PersonKind): Rig {
     return me
   }
 
-  // ── Kaki (paha → lutut → betis → sepatu) ────────────────────────────────────
+  // ── Kaki pendek & gemuk (paha → lutut → betis → kaki) ─────────────────────────
   const mkLeg = (x: number) => {
     const hip = new T.Group()
-    hip.position.set(x, 1.45, 0)
+    hip.position.set(x, 0.92, 0)
     body.add(hip)
     const knee = new T.Group()
-    knee.position.y = -0.68
+    knee.position.y = -0.4
     hip.add(knee)
     if (!female) {
-      add(new T.CapsuleGeometry(0.118, 0.5, 4, 14), pantsM, 0, -0.34, 0, hip)
-      add(new T.CapsuleGeometry(0.097, 0.46, 4, 14), pantsM, 0, -0.33, 0, knee)
-      add(new T.SphereGeometry(0.125, 16, 12), shoeM, 0, -0.7, 0.085, knee, [1, 0.62, 2.1])
+      const limb = kind === 'student' ? skin : pantsM
+      add(new T.CapsuleGeometry(0.12, 0.28, 4, 12), limb, 0, -0.2, 0, hip)
+      add(new T.CapsuleGeometry(0.1, 0.22, 4, 12), limb, 0, -0.2, 0, knee)
+      if (kind === 'student') {
+        // kaki + sandal jepit cokelat
+        add(new T.SphereGeometry(0.1, 14, 10), skin, 0, -0.43, 0.05, knee, [1.05, 0.55, 1.6])
+        add(new T.SphereGeometry(0.1, 14, 10), sandalM, 0, -0.5, 0.06, knee, [1.1, 0.22, 1.95])
+        add(new T.TorusGeometry(0.095, 0.022, 6, 12, Math.PI), sandalM, 0, -0.45, 0.02, knee)
+      } else {
+        add(new T.SphereGeometry(0.115, 16, 12), shoeM, 0, -0.46, 0.08, knee, [1.05, 0.6, 1.9])
+      }
     }
     return { hip, knee }
   }
-  const legA = mkLeg(0.15)
-  const legB = mkLeg(-0.15)
+  const legA = mkLeg(0.16)
+  const legB = mkLeg(-0.16)
   if (female) {
-    ;[0.16, -0.16].forEach(x => add(new T.SphereGeometry(0.125, 16, 12), shoeM, x, 0.07, 0.42, body, [1, 0.62, 2.1]))
+    ;[0.17, -0.17].forEach(x => add(new T.SphereGeometry(0.115, 16, 12), shoeM, x, 0.06, 0.35, body, [1.05, 0.6, 1.9]))
+  } else if (kind === 'father') {
+    add(new T.SphereGeometry(0.3, 20, 14), pantsM, 0, 0.9, 0, body, [1.2, 0.7, 0.85])
   } else {
-    add(new T.SphereGeometry(0.27, 20, 14), pantsM, 0, 1.38, 0, body, [1.2, 0.85, 0.8])
+    // sarung kotak-kotak
+    const tex = texPlaid(T)
+    tex.wrapS = T.RepeatWrapping
+    tex.wrapT = T.RepeatWrapping
+    tex.repeat.set(5, 2.2)
+    const sarungM = new T.MeshStandardMaterial({ map: tex, roughness: 0.95, side: T.DoubleSide })
+    const sp = ([[0.41, 0.29], [0.42, 0.5], [0.4, 0.75], [0.35, 0.99]] as [number, number][]).map(([r, y]) => new T.Vector2(r, y))
+    add(new T.LatheGeometry(sp, 40), sarungM, 0, 0, 0, body, [1.15, 1, 0.8])
   }
 
-  // ── Badan (siluet pinggang–dada–bahu), gamis untuk ibu ─────────────────────────
+  // ── Badan: baju lengan pendek (gamis panjang untuk ibu) ───────────────────────
   const torso = new T.Group()
-  torso.position.y = 1.45
+  torso.position.y = 0.88
   body.add(torso)
   const upper: [number, number][] = [
-    [0.28, 0.12], [0.275, 0.3], [0.295, 0.5], [0.335, 0.68], [0.345, 0.8], [0.28, 0.9], [0.13, 0.955], [0.001, 0.97],
+    [0.36, 0], [0.37, 0.1], [0.36, 0.3], [0.385, 0.5], [0.36, 0.62], [0.27, 0.7], [0.14, 0.745], [0.001, 0.76],
   ]
   const prof = (female
-    ? ([[0.001, -1.36], [0.66, -1.36], [0.65, -1.15], [0.56, -0.75], [0.44, -0.38], [0.31, -0.1]] as [number, number][]).concat(upper)
-    : ([[0.001, -0.17], [0.315, -0.17], [0.31, -0.05]] as [number, number][]).concat(upper)
+    ? ([[0.001, -0.8], [0.5, -0.8], [0.49, -0.6], [0.44, -0.35], [0.38, -0.12]] as [number, number][]).concat(upper)
+    : ([[0.001, 0]] as [number, number][]).concat(upper)
   ).map(([r, y]) => new T.Vector2(r, y))
-  add(new T.LatheGeometry(prof, 40), shirtM, 0, 0, 0, torso, female ? [1.0, 1, 0.85] : [1.18, 1, 0.74])
-  add(new T.TorusGeometry(0.12, 0.028, 8, 24), trimM, 0, 0.945, 0, torso).rotation.x = Math.PI / 2
+  add(new T.LatheGeometry(prof, 40), shirtM, 0, 0, 0, torso, female ? [1.1, 1, 0.85] : [1.15, 1, 0.8])
+  add(new T.TorusGeometry(0.15, 0.03, 8, 24), trimM, 0, 0.74, 0, torso).rotation.x = Math.PI / 2 // kerah bulat
   if (female) {
-    const hem = add(new T.TorusGeometry(0.66, 0.022, 6, 40), trimM, 0, -1.33, 0, torso, [1, 0.85, 1])
-    hem.rotation.x = Math.PI / 2
+    add(new T.TorusGeometry(0.5, 0.02, 6, 40), trimM, 0, -0.78, 0, torso, [1.1, 0.85, 1]).rotation.x = Math.PI / 2
   } else {
-    ;([[0.8, 0.259], [0.62, 0.239], [0.44, 0.214]] as const).forEach(([y, z]) =>
-      add(new T.SphereGeometry(0.018, 8, 6), trimM, 0, y, z, torso))
+    // belahan leher kecil + kancing
+    add(new T.CapsuleGeometry(0.012, 0.1, 3, 6), dark, 0, 0.6, 0.29, torso).rotation.x = 0.35
+    add(new T.SphereGeometry(0.02, 8, 6), trimM, 0, 0.53, 0.3, torso)
   }
 
-  // ── Lengan (bahu → siku → pergelangan → tangan berjari) ───────────────────────
-  const sh = female ? 0.4 : 0.445
+  // ── Lengan gemuk & tangan berjari ─────────────────────────────────────────────
+  const sh = 0.5
   const mkArm = (side: 1 | -1) => {
     const pivot = new T.Group()
-    pivot.position.set(side * sh, 0.86, 0)
+    pivot.position.set(side * sh, 0.6, 0)
     torso.add(pivot)
-    add(new T.SphereGeometry(0.105, 14, 12), shirtM, 0, 0, 0, pivot)
-    add(new T.CapsuleGeometry(0.095, 0.38, 4, 14), shirtM, 0, -0.28, 0, pivot)
+    add(new T.SphereGeometry(0.14, 14, 12), shirtM, 0, 0, 0, pivot)
     const elbow = new T.Group()
-    elbow.position.y = -0.56
+    elbow.position.y = -0.32
     pivot.add(elbow)
-    add(new T.SphereGeometry(0.088, 12, 10), shirtM, 0, 0, 0, elbow)
-    add(new T.CapsuleGeometry(0.082, 0.36, 4, 14), shirtM, 0, -0.27, 0, elbow)
-    add(new T.TorusGeometry(0.083, 0.012, 6, 16), trimM, 0, -0.5, 0, elbow).rotation.x = Math.PI / 2
     const hand = new T.Group()
-    hand.position.y = -0.55
+    hand.position.y = -0.34
     elbow.add(hand)
-    add(new T.SphereGeometry(0.065, 12, 10), skin, 0, -0.065, 0, hand, [0.85, 1.1, 0.55])
-    for (let i = 0; i < 4; i++) {
-      const f = add(new T.CapsuleGeometry(0.013, 0.05, 3, 8), skin, (i - 1.5) * 0.026, -0.15, 0.008, hand)
-      f.rotation.x = -0.2
+    if (female) {
+      add(new T.CapsuleGeometry(0.12, 0.14, 4, 14), shirtM, 0, -0.17, 0, pivot)
+      add(new T.SphereGeometry(0.11, 12, 10), shirtM, 0, 0, 0, elbow)
+      add(new T.CapsuleGeometry(0.1, 0.14, 4, 14), shirtM, 0, -0.16, 0, elbow)
+      add(new T.TorusGeometry(0.1, 0.014, 6, 16), trimM, 0, -0.3, 0, elbow).rotation.x = Math.PI / 2
+    } else {
+      add(new T.CapsuleGeometry(0.105, 0.2, 4, 14), skin, 0, -0.17, 0, pivot)
+      add(new T.CapsuleGeometry(0.135, 0.05, 4, 14), shirtM, 0, -0.08, 0, pivot) // lengan baju pendek
+      add(new T.SphereGeometry(0.105, 12, 10), skin, 0, 0, 0, elbow)
+      add(new T.CapsuleGeometry(0.1, 0.14, 4, 14), skin, 0, -0.16, 0, elbow)
     }
-    const th = add(new T.CapsuleGeometry(0.016, 0.045, 3, 8), skin, -side * 0.055, -0.08, 0.025, hand)
-    th.rotation.set(-0.3, 0, side * 0.5)
+    add(new T.SphereGeometry(0.115, 14, 12), skin, 0, -0.08, 0, hand, [1, 1.1, 0.62])
+    for (let i = 0; i < 4; i++) {
+      const f = add(new T.CapsuleGeometry(0.03, 0.08, 3, 8), skin, (i - 1.5) * 0.05, -0.19, 0.01, hand)
+      f.rotation.set(-0.15, 0, (i - 1.5) * -0.1)
+    }
+    const th = add(new T.CapsuleGeometry(0.036, 0.06, 3, 8), skin, -side * 0.1, -0.1, 0.03, hand)
+    th.rotation.set(-0.3, 0, side * 0.9)
     return { pivot, elbow, hand }
   }
   const A = mkArm(1)
@@ -731,165 +790,204 @@ function makePerson(T: ThreeNS, kind: PersonKind): Rig {
 
   // pena (tangan kanan) & papan jalan (tangan kiri)
   const pen = new T.Group()
-  add(new T.CylinderGeometry(0.02, 0.02, 0.3, 8), std('#f2b705'), 0, 0, 0, pen)
-  add(new T.ConeGeometry(0.02, 0.06, 8), dark, 0, -0.18, 0, pen)
-  pen.position.set(0, -0.09, 0.04)
+  add(new T.CylinderGeometry(0.025, 0.025, 0.34, 8), std('#f2b705'), 0, 0, 0, pen)
+  add(new T.ConeGeometry(0.025, 0.07, 8), dark, 0, -0.2, 0, pen)
+  pen.position.set(0, -0.12, 0.06)
   pen.visible = false
   A.hand.add(pen)
   const pad = new T.Group()
-  add(new T.BoxGeometry(0.4, 0.52, 0.04), std('#ffffff', { roughness: 0.6 }), 0, 0, 0, pad)
-  add(new T.BoxGeometry(0.16, 0.07, 0.06), trimM, 0, 0.26, 0.01, pad)
-  pad.position.set(0.05, -0.02, 0.2)
+  add(new T.BoxGeometry(0.46, 0.6, 0.04), std('#ffffff', { roughness: 0.6 }), 0, 0, 0, pad)
+  add(new T.BoxGeometry(0.18, 0.08, 0.06), trimM, 0, 0.3, 0.01, pad)
+  pad.position.set(0.06, -0.05, 0.28)
   pad.visible = false
   B.hand.add(pad)
 
-  // ── Leher & kepala ───────────────────────────────────────────────────────────
+  // ── Leher & kepala besar ──────────────────────────────────────────────────────
   const headPivot = new T.Group()
-  headPivot.position.set(0, 0.93, 0)
+  headPivot.position.set(0, 0.72, 0)
   torso.add(headPivot)
-  add(new T.CylinderGeometry(0.085, 0.1, 0.26, 16), skin, 0, 0.08, 0.005, headPivot)
+  add(new T.CylinderGeometry(0.12, 0.14, 0.2, 16), skin, 0, 0.1, 0.005, headPivot)
   const head = new T.Group()
-  head.position.set(0, 0.4, 0.02)
+  head.position.set(0, 0.46, 0.02)
   headPivot.add(head)
 
-  const W = 0.245
-  const H = 0.3
-  const D = 0.28
-  const sz = (x: number, y: number) => D * Math.sqrt(Math.max(1 - (x / W) ** 2 - (y / H) ** 2, 0.04))
-  const hg = new T.SphereGeometry(1, 40, 28)
+  const W = 0.5
+  const H = 0.43
+  const D = 0.46
+  // permukaan wajah (sudah memperhitungkan rahang yang menyempit) — dipakai untuk menempel fitur wajah
+  const sz = (x: number, y: number) => {
+    const k = y < 0 ? -y / H : 0
+    const xr = W * (1 - 0.12 * Math.pow(k, 1.4))
+    return D * (1 - 0.06 * k * k) * Math.sqrt(Math.max(1 - (x / xr) ** 2 - (y / H) ** 2, 0.04))
+  }
+  const hg = new T.SphereGeometry(1, 48, 32)
   const hp = hg.attributes.position
   for (let i = 0; i < hp.count; i++) {
     const y = hp.getY(i)
     if (y < 0) {
       const k = -y
-      hp.setX(i, hp.getX(i) * (1 - 0.22 * Math.pow(k, 1.4))) // rahang menyempit
-      hp.setZ(i, hp.getZ(i) * (1 - 0.1 * k * k))
+      hp.setX(i, hp.getX(i) * (1 - 0.12 * Math.pow(k, 1.4)))
+      hp.setZ(i, hp.getZ(i) * (1 - 0.06 * k * k))
     }
   }
   add(hg, skin, 0, 0, 0, head, [W, H, D])
 
+  // bentuk datar yang "ditempel" mengikuti lengkung wajah (mulut, gigi, lidah)
+  const faceShape = (shape: TT.Shape, off: number, mat: TT.Material) => {
+    const g = new T.ShapeGeometry(shape, 18)
+    const p = g.attributes.position
+    for (let i = 0; i < p.count; i++) p.setZ(i, sz(p.getX(i), p.getY(i)) + off)
+    g.computeVertexNormals()
+    const me = new T.Mesh(g, mat)
+    me.receiveShadow = true
+    head.add(me)
+    return me
+  }
+
   const eyes: TT.Group[] = []
-  const blushM = std('#f08a86', { roughness: 0.9, transparent: true, opacity: 0.32 })
   ;([-1, 1] as const).forEach(sd => {
-    const ex = sd * 0.098
+    const ex = sd * 0.175
+    const ey = 0.05
     const eg = new T.Group()
-    eg.position.set(ex, 0, sz(ex, 0) - 0.006)
+    eg.position.set(ex, ey, sz(ex, ey) - 0.012)
     head.add(eg)
     eyes.push(eg)
-    add(new T.SphereGeometry(0.036, 14, 10), eyeWhite, 0, 0, 0, eg, [1.15, 0.78, 0.55])
-    add(new T.SphereGeometry(0.02, 12, 10), irisM, 0, 0, 0.012, eg, [1, 1, 0.45])
-    add(new T.SphereGeometry(0.009, 8, 6), dark, 0, 0, 0.018, eg)
-    add(new T.SphereGeometry(0.005, 6, 5), new T.MeshBasicMaterial({ color: '#ffffff' }), 0.007, 0.008, 0.021, eg)
-    add(new T.TorusGeometry(0.037, female ? 0.0065 : 0.0045, 5, 14, Math.PI), dark, 0, 0.004, 0.006, eg)
-    // alis
-    const bx = sd * 0.1
-    const brow = add(new T.CapsuleGeometry(female ? 0.006 : 0.009, 0.06, 3, 6), hairM, bx, 0.088, sz(bx, 0.088) + 0.004, head)
-    brow.rotation.set(0, sd * 0.4, Math.PI / 2 - sd * 0.15)
-    // pipi
-    add(new T.SphereGeometry(0.05, 10, 8), blushM, sd * 0.15, -0.07, sz(sd * 0.15, -0.07) - 0.004, head, [1.2, 0.8, 0.3])
-    if (!female) add(new T.SphereGeometry(0.05, 10, 8), skin, sd * W * 0.97, -0.005, -0.01, head, [0.45, 1, 0.75]) // telinga
-    add(new T.SphereGeometry(0.014, 8, 6), skin, sd * 0.026, -0.1, sz(sd * 0.026, -0.1) + 0.004, head, [1, 0.8, 0.8]) // cuping hidung
+    add(new T.SphereGeometry(0.085, 16, 12), eyeWhite, 0, 0, 0, eg, [1, 1.12, 0.5])
+    add(new T.SphereGeometry(0.062, 14, 10), irisM, 0, 0, 0.02, eg, [1, 1.05, 0.4])
+    add(new T.SphereGeometry(0.035, 12, 8), dark, 0, 0, 0.036, eg, [1, 1, 0.4])
+    const hl = new T.MeshBasicMaterial({ color: '#ffffff' })
+    add(new T.SphereGeometry(0.022, 8, 6), hl, 0.02, 0.028, 0.045, eg, [1, 1, 0.4])
+    add(new T.SphereGeometry(0.011, 8, 6), hl, -0.02, -0.024, 0.046, eg, [1, 1, 0.4])
+    add(new T.TorusGeometry(0.088, female ? 0.012 : 0.008, 5, 16, Math.PI), dark, 0, 0.012, 0.006, eg, [1, 1.05, 1]) // kelopak atas
+    // alis melengkung
+    const bx = sd * 0.175
+    const brow = add(new T.TorusGeometry(0.13, female ? 0.014 : kind === 'father' ? 0.026 : 0.02, 6, 16, Math.PI * 0.55), browM, bx, 0.09, sz(bx, 0.2) + 0.006, head)
+    brow.rotation.set(0, sd * 0.35, Math.PI * 0.225 - sd * 0.2)
+    // pipi merona
+    add(new T.SphereGeometry(0.09, 10, 8), blushM, sd * 0.29, -0.11, sz(sd * 0.29, -0.11) - 0.006, head, [1.2, 0.8, 0.3])
+    // telinga besar
+    if (!female) {
+      add(new T.SphereGeometry(0.12, 12, 10), skin, sd * W * 0.97, -0.03, -0.02, head, [0.45, 1, 0.75])
+      add(new T.SphereGeometry(0.07, 10, 8), earInM, sd * (W * 0.97 + 0.025), -0.03, -0.005, head, [0.3, 0.8, 0.5])
+    }
   })
-  add(new T.CapsuleGeometry(0.014, 0.07, 3, 8), skin, 0, -0.03, sz(0, -0.03) + 0.004, head) // batang hidung
-  add(new T.SphereGeometry(0.03, 12, 10), skin, 0, -0.075, sz(0, -0.075) + 0.012, head, [0.85, 1.15, 0.95]) // ujung hidung
-  add(new T.SphereGeometry(0.03, 12, 8), lipM, 0, -0.158, sz(0, -0.158) + 0.006, head, [1.35, 0.42, 0.7])
-  add(new T.SphereGeometry(0.026, 12, 8), lipM, 0, -0.139, sz(0, -0.139) + 0.006, head, [1.35, 0.32, 0.6])
-  const smile = add(new T.TorusGeometry(0.034, 0.0035, 5, 14, Math.PI), dark, 0, -0.131, sz(0, -0.145) + 0.012, head, [1, 0.5, 1])
-  smile.rotation.z = Math.PI
+  // hidung bulat kecil
+  add(new T.SphereGeometry(0.06, 14, 12), noseM, 0, -0.07, sz(0, -0.07) + 0.035, head, [1, 0.95, 0.9])
+
+  // mulut tersenyum terbuka: rongga, gigi atas, lidah
+  const mouth = new T.Shape()
+  mouth.moveTo(-0.15, -0.165)
+  mouth.quadraticCurveTo(0, -0.2, 0.15, -0.165)
+  mouth.bezierCurveTo(0.13, -0.33, -0.13, -0.33, -0.15, -0.165)
+  faceShape(mouth, 0.004, std('#5a1a22', { roughness: 0.5, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }))
+  const teeth = new T.Shape()
+  teeth.moveTo(-0.125, -0.178)
+  teeth.quadraticCurveTo(0, -0.21, 0.125, -0.178)
+  teeth.lineTo(0.11, -0.22)
+  teeth.quadraticCurveTo(0, -0.25, -0.11, -0.22)
+  faceShape(teeth, 0.0055, std('#fffdf8', { roughness: 0.3, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }))
+  const tongue = new T.Shape()
+  tongue.moveTo(-0.075, -0.27)
+  tongue.bezierCurveTo(-0.06, -0.225, 0.06, -0.225, 0.075, -0.27)
+  tongue.bezierCurveTo(0.05, -0.292, -0.05, -0.292, -0.075, -0.27)
+  faceShape(tongue, 0.007, std('#e8708a', { roughness: 0.5, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }))
 
   if (female) {
     // hijab: kerudung kepala + bingkai wajah + selendang di bahu & dada
     const hijabM = std('#f3e6c8', { roughness: 0.88 })
-    add(new T.SphereGeometry(1, 32, 24), hijabM, 0, 0.03, -0.085, head, [W * 1.2, H * 1.12, D * 1.15])
-    add(new T.TorusGeometry(0.25, 0.028, 10, 40), hijabM, 0, -0.005, 0.115, head, [0.86, 1.12, 1])
-    add(new T.SphereGeometry(1, 28, 18), hijabM, 0, -0.12, 0, headPivot, [0.47, 0.21, 0.32])
-    add(new T.SphereGeometry(1, 24, 16), hijabM, 0, -0.34, 0.12, headPivot, [0.3, 0.3, 0.14])
+    add(new T.SphereGeometry(1, 36, 26), hijabM, 0, 0.03, -0.16, head, [W * 1.2, H * 1.14, D * 1.16])
+    add(new T.TorusGeometry(1, 0.13, 12, 48), hijabM, 0, -0.005, 0.2, head, [0.45, 0.41, 1])
+    add(new T.SphereGeometry(1, 28, 18), hijabM, 0, -0.17, 0, headPivot, [0.6, 0.2, 0.4])
+    add(new T.SphereGeometry(1, 24, 16), hijabM, 0, -0.42, 0.14, headPivot, [0.38, 0.3, 0.17])
   } else {
-    // rambut belakang + peci
-    add(new T.SphereGeometry(1, 28, 18, Math.PI, Math.PI, 0, Math.PI * 0.62), hairM, 0, 0.005, -0.008, head, [W * 1.045, H * 1.03, D * 1.05])
-    const peci = add(new T.CylinderGeometry(0.2, 0.235, 0.21, 36), std('#0f0f0f', { roughness: 0.95 }), 0, 0.235, -0.01, head)
-    peci.rotation.x = -0.1
-    add(new T.TorusGeometry(0.236, 0.006, 6, 40), goldM, 0, 0.135, -0.012, head).rotation.x = Math.PI / 2 - 0.1
-    if (kind === 'father') {
-      const must = add(new T.CapsuleGeometry(0.013, 0.07, 3, 6), hairM, 0, -0.125, sz(0, -0.125) + 0.012, head)
-      must.rotation.z = Math.PI / 2
-      add(new T.SphereGeometry(0.055, 12, 10), hairM, 0, -0.255, 0.15, head, [1.1, 0.9, 0.8])
-    }
+    // rambut samping & belakang + peci hitam membulat
+    add(new T.SphereGeometry(1, 28, 18, Math.PI, Math.PI, 0, Math.PI * 0.62), hairM, 0, 0.005, -0.01, head, [W * 1.03, H * 1.02, D * 1.04])
+    ;([-1, 1] as const).forEach(sd => add(new T.SphereGeometry(0.1, 10, 8), hairM, sd * W * 0.92, 0.07, 0.07, head, [0.4, 1, 0.7]))
+    const pp = ([[0.001, 0], [0.44, 0], [0.455, 0.03], [0.45, 0.2], [0.41, 0.32], [0.3, 0.38], [0.001, 0.4]] as [number, number][]).map(([r, y]) => new T.Vector2(r, y))
+    const peci = add(new T.LatheGeometry(pp, 40), std('#141414', { roughness: 0.9, side: T.DoubleSide }), 0, 0.2, -0.02, head)
+    peci.rotation.x = -0.15
+    if (kind === 'father') add(new T.SphereGeometry(0.08, 12, 10), hairM, 0, -0.35, 0.23, head, [1.3, 0.8, 0.7]) // janggut kecil
   }
 
   // ── Animasi ──────────────────────────────────────────────────────────────────
   const cur = {
     lA: 0, lB: 0, kA: 0, kB: 0,
-    aX: 0, aZ: 0.08, eA: -0.2, eAz: 0,
-    bX: 0, bZ: -0.08, eB: -0.2, eBz: 0,
+    aX: 0, aZ: 0.12, eA: -0.2, eAz: 0,
+    bX: 0, bZ: -0.12, eB: -0.2, eBz: 0,
     lift: 0, lean: 0, headX: 0, twist: 0,
   }
   return {
     root,
     update(dt, t, pose, phase) {
       let lA = 0, lB = 0, kA = 0, kB = 0
-      let aX = 0, aZ = 0.08, eA = -0.2, eAz = 0
-      let bX = 0, bZ = -0.08, eB = -0.2, eBz = 0
+      let aX = 0, aZ = 0.12, eA = -0.2, eAz = 0
+      let bX = 0, bZ = -0.12, eB = -0.2, eBz = 0
       let lift = 0, lean = 0, headX = 0, twist = 0
       switch (pose) {
         case 'walk': {
           const s = Math.sin(phase)
           const c = Math.cos(phase)
-          lA = s * 0.72
-          lB = -s * 0.72
-          kA = Math.max(0, -c) * 0.9
-          kB = Math.max(0, c) * 0.9
-          aX = -s * 0.6
-          bX = s * 0.6
-          eA = -0.2 - Math.max(0, s) * 0.5
-          eB = -0.2 - Math.max(0, -s) * 0.5
-          lift = Math.abs(c) * 0.08
-          twist = s * 0.14
+          lA = s * 0.55
+          lB = -s * 0.55
+          kA = Math.max(0, -c) * 0.7
+          kB = Math.max(0, c) * 0.7
+          aX = -s * 0.5
+          bX = s * 0.5
+          eA = -0.25 - Math.max(0, s) * 0.4
+          eB = -0.25 - Math.max(0, -s) * 0.4
+          lift = Math.abs(c) * 0.07
+          twist = s * 0.1
           break
         }
         case 'write':
-          aX = -0.75 + Math.sin(t * 15) * 0.05
-          eA = -1.2 + Math.sin(t * 15) * 0.08
+          aX = -0.6 + Math.sin(t * 15) * 0.05
+          eA = -1.0 + Math.sin(t * 15) * 0.08
           aZ = 0.25
-          bX = -0.55
-          eB = -1.3
+          bX = -0.5
+          eB = -1.1
           bZ = -0.2
-          lean = 0.06
-          headX = 0.28
+          lean = 0.05
+          headX = 0.25
           break
         case 'hold':
-          aX = -0.12 + Math.sin(t * 1.6) * 0.03
-          eA = -0.35
-          aZ = 0.1
-          bX = -0.5
-          eB = -1.25
+          aX = -0.1 + Math.sin(t * 1.6) * 0.03
+          eA = -0.3
+          aZ = 0.15
+          bX = -0.45
+          eB = -1.1
           bZ = -0.18
-          headX = 0.05
+          headX = 0.04
           break
         case 'point':
-          aX = -1.15 + Math.sin(t * 3) * 0.08
-          eA = -0.08
-          aZ = 0.45
-          break
-        case 'wave':
-          aZ = 2.4
+          aX = -1.2 + Math.sin(t * 3) * 0.08
           eA = -0.1
-          eAz = Math.sin(t * 7) * 0.4
+          aZ = 0.35
           break
-        case 'waveB':
-          bZ = -2.4
+        case 'wave': // melambai dengan tangan kanan, tangan kiri bertolak pinggang
+          aZ = 2.2
+          eA = -0.1
+          eAz = Math.sin(t * 7) * 0.45
+          bZ = -0.6
+          eB = 0
+          eBz = 1.2
+          break
+        case 'waveB': // kebalikannya
+          bZ = -2.2
           eB = -0.1
-          eBz = -Math.sin(t * 7 + 1) * 0.4
+          eBz = -Math.sin(t * 7 + 1) * 0.45
+          aZ = 0.6
+          eA = 0
+          eAz = -1.2
           break
         case 'cheer':
-          aZ = 2.55 + Math.sin(t * 8) * 0.2
-          bZ = -(2.55 + Math.sin(t * 8 + 1) * 0.2)
+          aZ = 2.45 + Math.sin(t * 8) * 0.2
+          bZ = -(2.45 + Math.sin(t * 8 + 1) * 0.2)
           eAz = Math.sin(t * 8) * 0.3
           eBz = -Math.sin(t * 8 + 1) * 0.3
           eA = -0.1
           eB = -0.1
-          lift = Math.abs(Math.sin(t * 6)) * 0.5
-          headX = -0.12
+          lift = Math.abs(Math.sin(t * 6)) * 0.45
+          headX = -0.1
           break
       }
       const k = 14
@@ -918,13 +1016,12 @@ function makePerson(T: ThreeNS, kind: PersonKind): Rig {
       B.pivot.rotation.set(cur.bX, 0, cur.bZ)
       A.elbow.rotation.set(cur.eA, 0, cur.eAz)
       B.elbow.rotation.set(cur.eB, 0, cur.eBz)
-      // pena & papan tetap condong wajar walau lengan menekuk
       pen.rotation.x = -0.5 - (cur.aX + cur.eA)
       pad.rotation.x = 0.15 - (cur.bX + cur.eB)
       torso.rotation.y = cur.twist
-      torso.rotation.z = Math.sin(t * 1.3) * 0.01
       headPivot.rotation.x = cur.headX
       headPivot.rotation.y = pose === 'walk' ? 0 : Math.sin(t * 0.6) * 0.1
+      headPivot.rotation.z = pose === 'walk' ? 0 : Math.sin(t * 0.8) * 0.03
       const blink = t % 3.4 < 0.13 ? 0.12 : 1
       eyes.forEach(e => e.scale.setY(blink))
       body.position.y = cur.lift + Math.sin(t * 2) * 0.01
@@ -937,6 +1034,151 @@ function makePerson(T: ThreeNS, kind: PersonKind): Rig {
   }
 }
 
+
+
+// Karakter dari gambar PNG: berdiri tegak menghadap kamera (billboard), bergerak lewat animasi tubuh.
+function makePerson(T: ThreeNS, kind: PersonKind): Rig {
+  const base = makeProceduralPerson(T, kind)
+  const src = NPC_IMAGES[kind]
+  if (!src || typeof document === 'undefined') return base
+
+  const root = new T.Group()
+  root.add(base.root) // cadangan: tampil hanya bila gambar gagal dimuat
+
+  const mat = new T.SpriteMaterial({ transparent: true, alphaTest: 0.04, depthWrite: true })
+  const sprite = new T.Sprite(mat)
+  sprite.center.set(0.5, 0)
+  sprite.visible = false
+  root.add(sprite)
+
+  // bayangan lembut di tanah
+  const { c: sc, g: sg } = mkCanvas(128, 128)
+  const grad = sg.createRadialGradient(64, 64, 4, 64, 64, 62)
+  grad.addColorStop(0, 'rgba(0,0,0,.42)')
+  grad.addColorStop(1, 'rgba(0,0,0,0)')
+  sg.fillStyle = grad
+  sg.fillRect(0, 0, 128, 128)
+  const shadowTex = new T.CanvasTexture(sc)
+  const shadow = new T.Mesh(
+    new T.PlaneGeometry(1, 1),
+    new T.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+  )
+  shadow.rotation.x = -Math.PI / 2
+  shadow.position.y = 0.025
+  shadow.visible = false
+  root.add(shadow)
+
+  let W = NPC_HEIGHT * 0.51
+  const H = NPC_HEIGHT
+  let active = false
+
+  const img = new Image()
+  img.onload = () => {
+    // potong bagian transparan di sekeliling agar kaki tepat menyentuh tanah
+    const w = img.naturalWidth
+    const h = img.naturalHeight
+    const tmp = mkCanvas(w, h)
+    tmp.g.drawImage(img, 0, 0)
+    const data = tmp.g.getImageData(0, 0, w, h).data
+    let x0 = w, y0 = h, x1 = 0, y1 = 0
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        if (data[(y * w + x) * 4 + 3] > 12) {
+          if (x < x0) x0 = x
+          if (x > x1) x1 = x
+          if (y < y0) y0 = y
+          if (y > y1) y1 = y
+        }
+      }
+    }
+    if (x1 <= x0 || y1 <= y0) return
+    const cw = x1 - x0 + 1
+    const ch = y1 - y0 + 1
+    const out = mkCanvas(cw, ch)
+    out.g.drawImage(tmp.c, x0, y0, cw, ch, 0, 0, cw, ch)
+    const tex = new T.CanvasTexture(out.c)
+    tex.colorSpace = T.SRGBColorSpace
+    tex.anisotropy = 4
+    mat.map = tex
+    mat.needsUpdate = true
+    W = H * (cw / ch)
+    shadow.scale.set(W * 0.95, W * 0.5, 1)
+    active = true
+    sprite.visible = true
+    shadow.visible = true
+    base.root.visible = false
+  }
+  img.onerror = () => {
+    active = false // tetap pakai karakter geometri
+  }
+  img.src = encodeURI(src)
+
+  let flip = 1
+  const tintDay = new T.Color(1, 1, 1)
+  const tintNight = new T.Color(0.5, 0.58, 0.82)
+
+  return {
+    root,
+    update(dt, t, pose, phase, night = 0) {
+      if (!active) {
+        base.update(dt, t, pose, phase)
+        return
+      }
+      let hop = 0
+      let tilt = 0
+      let sx = 1
+      let sy = 1
+      switch (pose) {
+        case 'walk': {
+          const c = Math.abs(Math.cos(phase))
+          hop = c * 0.15
+          tilt = Math.sin(phase) * 0.07
+          sy = 1 + (1 - c) * -0.03
+          sx = 1 + (1 - c) * 0.025
+          break
+        }
+        case 'write':
+          hop = Math.abs(Math.sin(t * 14)) * 0.02
+          tilt = 0.05 + Math.sin(t * 10) * 0.015
+          break
+        case 'hold':
+          sy = 1 + Math.sin(t * 2) * 0.012
+          tilt = Math.sin(t * 1.3) * 0.015
+          break
+        case 'point':
+          tilt = -0.05 + Math.sin(t * 3) * 0.02
+          sy = 1 + Math.sin(t * 2.2) * 0.01
+          break
+        case 'wave':
+        case 'waveB':
+          tilt = Math.sin(t * 7 + (pose === 'waveB' ? 1 : 0)) * 0.05
+          hop = Math.abs(Math.sin(t * 3.5)) * 0.05
+          break
+        case 'cheer': {
+          const j = Math.abs(Math.sin(t * 6))
+          hop = j * 0.6
+          tilt = Math.sin(t * 8) * 0.08
+          sy = 1 + (j < 0.15 ? -0.07 : 0.03)
+          sx = 1 + (j < 0.15 ? 0.06 : -0.02)
+          break
+        }
+      }
+      // menghadap arah jalan: cerminkan gambar saat berjalan ke kiri (dengan putaran halus)
+      const face = Math.sin(root.rotation.y)
+      const targetFlip = pose === 'walk' && face < -0.3 ? -1 : 1
+      flip = damp(flip, targetFlip, 14, dt)
+      sprite.position.y = hop - 0.02
+      sprite.scale.set(W * sx * flip, H * sy, 1)
+      mat.rotation = tilt * flip
+      mat.color.copy(tintDay).lerp(tintNight, night)
+      shadow.scale.set(W * 0.95 * (1 - hop * 0.35), W * 0.5 * (1 - hop * 0.35), 1)
+      ;(shadow.material as TT.MeshBasicMaterial).opacity = 1 - hop * 0.6
+    },
+    setProps(p, d) {
+      base.setProps(p, d)
+    },
+  }
+}
 
 // ══════════════════════════════════════════════════════════════════════════════
 //  Noise, tekstur prosedural, dan pembangun geometri (pohon kelapa, pepohonan, pulau, atap, perahu)
@@ -3156,11 +3398,11 @@ function createWorld(T: ThreeNS, host: HTMLElement, init: SceneState, initView: 
     faceY = damp(faceY, targetFace, 9, dt)
     student.root.position.set(charX, SIDEWALK_H, Z_WALK)
     student.root.rotation.y = faceY
-    student.update(dt, time, pose, phase)
+    student.update(dt, time, pose, phase, night)
 
     // orang tua melambai
-    father.update(dt, time, S.step === 4 || S.success ? 'wave' : 'hold', 0)
-    mother.update(dt, time, S.step === 4 || S.success ? 'waveB' : 'hold', 0)
+    father.update(dt, time, S.step === 4 || S.success ? 'wave' : 'hold', 0, night)
+    mother.update(dt, time, S.step === 4 || S.success ? 'waveB' : 'hold', 0, night)
     hearts.forEach(h => {
       const p = (time * 0.35 + h.off) % 1
       h.sp.position.set(h.x, 4.2 + p * 2.8, 4.4)
