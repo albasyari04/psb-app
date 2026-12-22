@@ -1,9 +1,23 @@
+/* ================================================================
+   AdminBottomNav.module.css
+   Design: bar dengan lekukan + lingkaran melayang (biru & putih)
+   ================================================================ */
+
+/* ── Ruang kosong agar konten tidak tertutup nav ─────────────── */
 .spacer {
-  height: calc(6.25rem + env(safe-area-inset-bottom, 0px));
+  height: calc(6.75rem + env(safe-area-inset-bottom, 0px));
 }
 
-/* ── Fixed nav container ──────────────────────────────────────── */
+/* ── Container fixed ─────────────────────────────────────────── */
 .nav {
+  /* Ganti empat warna ini untuk mengubah tema */
+  --nav-accent: #2f6bff;
+  --nav-icon-fill: #bcd0ff;
+  --nav-idle: var(--gray-light, #94a3b8);
+  --nav-label-active: var(--ink, #0f172a);
+  --nav-bg: var(--white, #ffffff);
+  --nav-shadow: rgba(47, 107, 255, 0.18);
+
   position: fixed;
   bottom: 0;
   left: 50%;
@@ -11,132 +25,142 @@
   width: 100%;
   max-width: 430px;
   z-index: 100;
-  /* Jarak melayang dari tepi layar */
-  padding: 0 14px calc(12px + env(safe-area-inset-bottom, 0px));
+  padding: 0 12px calc(12px + env(safe-area-inset-bottom, 0px));
   box-sizing: border-box;
-  /* Container tidak menangkap klik di area kosong sekitar pil */
   pointer-events: none;
 }
 
-/* ── Pil melayang ─────────────────────────────────────────────── */
-.navPill {
+:global([data-theme='dark']) .nav {
+  --nav-accent: #7ea2ff;
+  --nav-icon-fill: #27407d;
+  --nav-shadow: rgba(0, 0, 0, 0.55);
+}
+
+/* ── Bar ─────────────────────────────────────────────────────── */
+.bar {
   position: relative;
+  height: 68px;
   pointer-events: auto;
-  border-radius: 34px;
 }
 
-/* ── Glassmorphism background layer ──────────────────────────── */
-.navBg {
+.barShape {
   position: absolute;
-  inset: 0;
-  background: var(--nav-glass-bg);
-  -webkit-backdrop-filter: blur(28px) saturate(180%);
-  backdrop-filter: blur(28px) saturate(180%);
-  border-radius: 34px;
-  border: 1px solid var(--nav-glass-border);
-  box-shadow:
-    0 10px 32px rgba(47, 107, 255, 0.16),
-    0 2px 8px rgba(15, 23, 42, 0.08),
-    inset 0 1px 0 var(--nav-glass-border);
+  top: 0;
+  left: 0;
+  display: block;
+  overflow: visible;
+  fill: var(--nav-bg);
+  filter: drop-shadow(0 6px 16px var(--nav-shadow));
 }
 
-/* ── Inner row ────────────────────────────────────────────────── */
-.navInner {
-  position: relative;
+/* ── Lingkaran melayang ──────────────────────────────────────── */
+/* Posisi horizontal diatur dari komponen lewat translateX */
+.bubble {
+  position: absolute;
+  top: -29px;
+  left: 0;
+  width: 58px;
+  height: 58px;
+  margin-left: -29px;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 2px;
-  height: 68px;
-  padding: 0 8px;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--nav-bg);
+  box-shadow: 0 6px 16px var(--nav-shadow);
+  color: var(--nav-accent);
+  pointer-events: none;
+  z-index: 2;
 }
 
-/* ── Single nav item (Link wrapper) ──────────────────────────── */
+.bubbleIcon {
+  position: relative;
+  display: flex;
+  animation: iconRise 0.42s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+.bubbleIcon .icon {
+  width: 33px;
+  height: 33px;
+}
+
+@keyframes iconRise {
+  from { opacity: 0; transform: translateY(14px) scale(0.6); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* ── Baris menu ──────────────────────────────────────────────── */
+.navInner {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  height: 100%;
+  padding: 0 20px; /* harus sama dengan SIDE_PAD di komponen */
+}
+
 .navItem {
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 3px;
-  flex: 1;
-  min-width: 0;
-  height: 56px;
+  justify-content: flex-end;
+  gap: 6px;
+  padding-bottom: 11px;
   text-decoration: none;
-  position: relative;
-  padding: 4px 2px;
-  border-radius: 26px;
-  background: transparent;
-  -webkit-tap-highlight-color: transparent;
-  outline: none;
+  color: var(--nav-idle);
+  border-radius: 16px;
   cursor: pointer;
-  transition:
-    background 0.28s cubic-bezier(0.4, 0, 0.2, 1),
-    transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+  -webkit-tap-highlight-color: transparent;
 }
 
-/* Kapsul aktif ala Telegram: membungkus icon + label */
-.navItemActive {
-  background: rgba(47, 107, 255, 0.10);
-}
-
-/* Ditekan: kapsul tipis + sedikit mengecil */
-.navItem:active {
-  background: rgba(47, 107, 255, 0.10);
-  transform: scale(0.94);
-}
-
-/* Fokus keyboard */
 .navItem:focus-visible {
-  box-shadow: inset 0 0 0 2px #2f6bff;
+  outline: 2px solid var(--nav-accent);
+  outline-offset: -2px;
 }
 
-/* ── Wadah ikon ──────────────────────────────────────────────── */
+/* ── Ikon di dalam bar ───────────────────────────────────────── */
 .iconWrap {
   position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 30px;
-  height: 28px;
+  width: 28px;
+  height: 26px;
+  transition: opacity 0.2s ease, transform 0.3s ease;
 }
 
-/* Tombol tengah: gaya sama, ikon (26px) sedikit lebih besar */
-.iconWrapCenter {
-  width: 32px;
-  height: 28px;
+.navItem:active .iconWrap {
+  transform: scale(0.88);
 }
 
-/* Ikon & label ikut biru saat ditekan / fokus (sebelum halaman berpindah) */
-.navItem:active .iconWrap svg,
-.navItem:focus-visible .iconWrap svg {
-  stroke: #2f6bff;
+/* Ikon aktif "pindah" ke lingkaran */
+.navItemActive .iconWrap {
+  opacity: 0;
+  transform: translateY(-18px);
 }
 
-.navItem:active .navLabel,
-.navItem:focus-visible .navLabel {
-  color: #2f6bff;
+.icon {
+  display: block;
+  width: 24px;
+  height: 24px;
 }
 
-/* ── Nav label ───────────────────────────────────────────────── */
+/* ── Label ───────────────────────────────────────────────────── */
 .navLabel {
   font-size: 10.5px;
-  font-weight: 600;
-  letter-spacing: 0.01em;
+  font-weight: 500;
   line-height: 1;
   white-space: nowrap;
   transition: color 0.25s ease;
 }
 
-.navLabelInactive {
-  color: var(--gray-light);
+.navItemActive .navLabel {
+  color: var(--nav-label-active);
+  font-weight: 800;
 }
 
-.navLabelActive {
-  color: #2f6bff;
-  font-weight: 700;
-}
-
-/* ── Badge (notification count) ─────────────────────────────── */
+/* ── Badge notifikasi ────────────────────────────────────────── */
 .badge {
   position: absolute;
   top: -5px;
@@ -152,34 +176,24 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 1.5px solid var(--white);
+  border: 1.5px solid var(--nav-bg);
   box-shadow: 0 2px 6px rgba(239, 68, 68, 0.4);
-  animation: badgePop 0.4s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
-  z-index: 2;
-}
-
-@keyframes badgePop {
-  from { transform: scale(0) rotate(-15deg); }
-  to   { transform: scale(1) rotate(0deg); }
 }
 
 /* ── Hover (desktop) ─────────────────────────────────────────── */
 @media (hover: hover) {
   .navItem:not(.navItemActive):hover {
-    background: rgba(47, 107, 255, 0.08);
-  }
-  .navItem:not(.navItemActive):hover .navLabel {
-    color: #2f6bff;
+    color: var(--nav-accent);
   }
 }
 
-/* ── Hormati preferensi kurangi animasi ──────────────────────── */
+/* ── Kurangi animasi ─────────────────────────────────────────── */
 @media (prefers-reduced-motion: reduce) {
-  .navItem,
+  .iconWrap,
   .navLabel {
     transition: none;
   }
-  .badge {
+  .bubbleIcon {
     animation: none;
   }
 }
