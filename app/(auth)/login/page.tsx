@@ -1,18 +1,20 @@
-// File: d:\laragon\www\next-js\psb-app\app\(auth)\login\page.tsx
+// File: app/(auth)/login/page.tsx
 import { Suspense } from 'react'
 import LoginForm from './LoginForm'
 
 export default function LoginPage() {
   return (
-    <Suspense fallback={
-      <div className="login-shell">
-        <div className="login-card">
-          <div className="login-loading-container">
-            <div className="login-spinner" />
+    <Suspense
+      fallback={
+        <div className="lgn-page">
+          <div className="lgn-shell">
+            <div className="lgn-loading">
+              <span className="lgn-spinner lgn-spinner-dark" />
+            </div>
           </div>
         </div>
-      </div>
-    }>
+      }
+    >
       <LoginForm />
     </Suspense>
   )
