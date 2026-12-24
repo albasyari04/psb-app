@@ -3,7 +3,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { getSupabaseAdmin } from '@/lib/supabase'
-import { createNotification, notifyAllAdmins, NotifTemplate } from '@/lib/notifications'
+import { BIAYA } from '@/components/pembayaran/biaya'
+import { notifyAllAdmins, NotifTemplate } from '@/lib/notifications'
 
 // ── GET: Ambil semua pembayaran milik siswa ───────────────────────────────────
 export async function GET() {
@@ -43,22 +44,42 @@ export async function POST(req: NextRequest) {
     const body = await req.json()
     const supabase = getSupabaseAdmin()
 
-    const namaSiswa: string = body.nama_siswa ?? session.user.name ?? 'Siswa'
-    const jenisPembayaran: string = body.jenis_pembayaran ?? 'Lainnya'
-    const nominal: number = Number(body.nominal ?? 0)
+    // Nominal & jenis ditentukan server, bukan dari browser
+    const item = BIAYA.find((b) => b.no === Number(body.biaya_no))
+    if (!item) {
+      return NextResponse.json({ error: 'Tagihan tidak valid' }, { status: 400 })
+    }
+    const namaSiswa: string = session.user.name ?? 'Siswa'
+    const jenisPembayaran: string = item.jenis
+    const nominal: number = item.nominal
+
+    // Cegah kiriman ganda selagi masih menunggu verifikasi
+    const { data: ganda, error: gandaErr } = await supabase
+      .from('pembayaran')
+      .select('id')
+      .eq('user_id', session.user.id)
+      .eq('jenis_pembayaran', jenisPembayaran)
+      .eq('status', 'menunggu')
+      .limit(1)
+    if (gandaErr) {
+      return NextResponse.json({ error: gandaErr.message }, { status: 500 })
+    }
+    if (ganda?.length) {
+      return NextResponse.json({ error: 'Tagihan ini masih menunggu verifikasi admin' }, { status: 409 })
+    }
 
     const payload = {
       user_id:           session.user.id,
       nama_siswa:        namaSiswa,
       nominal,
       jenis_pembayaran:  jenisPembayaran,
-      metode_pembayaran: body.metode_pembayaran ?? null,
-      no_referensi:      body.no_referensi ?? null,
-      bukti_url:         body.bukti_url ?? null,
+      metode_pembayaran: body.metode_pembayaran === 'DANA' ? 'DANA' : 'Bank BRI',
+      no_referensi:      null,
+      bukti_url:         null,
       status:            'menunggu' as const,
-      catatan:           body.catatan ?? null,
-      tanggal_bayar:     body.tanggal_bayar ?? new Date().toISOString(),
-      pendaftaran_id:    body.pendaftaran_id ?? null,
+      catatan:           null,
+      tanggal_bayar:     new Date().toISOString(),
+      pendaftaran_id:    null,
     }
 
     const { data, error } = await supabase
@@ -72,17 +93,12 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: error.message }, { status: 500 })
     }
 
-    // ── Notifikasi ──────────────────────────────────────────────────────────
-    // Siswa: konfirmasi pembayaran terkirim
-    await createNotification({
-      userId: session.user.id,
-      title:  'Bukti Pembayaran Dikirim ✅',
-      message: `Bukti pembayaran ${jenisPembayaran} sebesar Rp ${nominal.toLocaleString('id-ID')} berhasil dikirim dan menunggu konfirmasi admin.`,
-      type:   'success',
-    })
-
-    // Admin: ada pembayaran baru masuk
-    await notifyAllAdmins(NotifTemplate.pembayaranBaru(namaSiswa, jenisPembayaran, nominal))
+    // Notifikasi pembayaran masuk hanya untuk admin. Gagal notifikasi tidak boleh menggagalkan pembayaran yang sudah tersimpan
+    try {
+      await notifyAllAdmins(NotifTemplate.pembayaranBaru(namaSiswa, jenisPembayaran, nominal))
+    } catch (e) {
+      console.error('[POST /api/siswa/pembayaran] Notifikasi:', e)
+    }
 
     return NextResponse.json({ data }, { status: 201 })
   } catch (err) {
@@ -100,7 +116,12 @@ export async function PUT(req: NextRequest) {
     }
 
     const body = await req.json()
-    const { id, ...rest } = body
+    const { id } = body
+    // Hanya kolom ini yang boleh diubah siswa
+    const ubah: Record<string, unknown> = {}
+    for (const k of ['bukti_url', 'catatan', 'no_referensi']) {
+      if (k in body) ubah[k] = body[k]
+    }
 
     if (!id) {
       return NextResponse.json({ error: 'ID pembayaran diperlukan' }, { status: 400 })
@@ -127,7 +148,7 @@ export async function PUT(req: NextRequest) {
 
     const { data, error } = await supabase
       .from('pembayaran')
-      .update({ ...rest, status: 'menunggu', updated_at: new Date().toISOString() })
+      .update({ ...ubah, status: 'menunggu', updated_at: new Date().toISOString() })
       .eq('id', id)
       .select()
       .single()

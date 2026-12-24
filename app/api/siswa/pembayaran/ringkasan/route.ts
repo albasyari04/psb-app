@@ -28,7 +28,7 @@ export async function GET() {
 
     const { data, error } = await supabase
       .from('pembayaran')
-      .select('id, jenis_pembayaran, nominal, status, created_at')
+      .select('id, jenis_pembayaran, nominal, status, metode_pembayaran, created_at')
       .eq('user_id', session.user.id)
       .order('created_at', { ascending: false })
 
@@ -41,6 +41,9 @@ export async function GET() {
       judul: row.jenis_pembayaran,
       jumlah: row.nominal,
       status: row.status === 'dikonfirmasi' ? 'lunas' : 'belum_lunas',
+      detail: row.status,
+      metode: row.metode_pembayaran,
+      tanggal: row.created_at,
     }))
 
     // Total tagihan yang BELUM lunas
@@ -48,7 +51,12 @@ export async function GET() {
       .filter((item) => item.status !== 'lunas')
       .reduce((sum, item) => sum + (item.jumlah ?? 0), 0)
 
-    return NextResponse.json({ data: { total, items } })
+    // Jumlah yang sudah dikirim dan menunggu verifikasi
+    const menunggu = items
+      .filter((item) => item.detail === 'menunggu')
+      .reduce((sum, item) => sum + (item.jumlah ?? 0), 0)
+
+    return NextResponse.json({ data: { total, menunggu, items } })
   } catch (error) {
     console.error('[GET /api/siswa/pembayaran/ringkasan]', error)
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 })

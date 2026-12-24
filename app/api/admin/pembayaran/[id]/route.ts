@@ -276,3 +276,22 @@ export async function GET(_req: NextRequest, context: RouteContext) {
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
 }
+
+// ── DELETE: Hapus data pembayaran (admin) ────────────────────────────────────
+export async function DELETE(_req: NextRequest, context: RouteContext) {
+  const { id } = await context.params
+  try {
+    const session = await getServerSession(authOptions)
+    if (!session?.user?.id || session.user.role !== 'admin') {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    }
+
+    const { error } = await getSupabaseAdmin().from('pembayaran').delete().eq('id', id)
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+
+    return NextResponse.json({ success: true })
+  } catch (err) {
+    console.error('[DELETE /api/admin/pembayaran/[id]] Unexpected:', err)
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
+  }
+}

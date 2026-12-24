@@ -2,12 +2,24 @@
 import { getSupabaseAdmin } from '@/lib/supabase'
 import { NextRequest, NextResponse } from 'next/server'
 import { createNotification } from '@/lib/notifications'
+import { getServerSession } from 'next-auth'
+import { authOptions } from '@/lib/auth'
+
+async function bukanAdmin() {
+  const session = await getServerSession(authOptions)
+  return session?.user?.role === 'admin'
+    ? null
+    : NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+}
 
 function formatRupiah(nominal: number) {
   return `Rp ${nominal.toLocaleString('id-ID')}`
 }
 
 export async function GET(request: NextRequest) {
+  const ditolak = await bukanAdmin()
+  if (ditolak) return ditolak
+
   const supabase = getSupabaseAdmin()
   const { searchParams } = new URL(request.url)
   const status = searchParams.get('status')
@@ -41,6 +53,9 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+  const ditolak = await bukanAdmin()
+  if (ditolak) return ditolak
+
   const supabase = getSupabaseAdmin()
 
   try {
@@ -115,6 +130,9 @@ export async function POST(request: NextRequest) {
 // ── PATCH: Konfirmasi / tolak pembayaran + kirim notifikasi ────────────────────
 // Body: { id, status: 'dikonfirmasi' | 'ditolak', catatan? }
 export async function PATCH(request: NextRequest) {
+  const ditolak = await bukanAdmin()
+  if (ditolak) return ditolak
+
   const supabase = getSupabaseAdmin()
 
   try {
