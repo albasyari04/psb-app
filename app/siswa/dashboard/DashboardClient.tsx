@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSession } from 'next-auth/react'
-import type { CSSProperties, ReactElement, MouseEvent as ReactMouseEvent } from 'react'
+import type { CSSProperties, ReactElement, ReactNode, MouseEvent as ReactMouseEvent } from 'react'
 import Image from 'next/image'
 import Link  from 'next/link'
 import styles from './dashboard.module.css'
@@ -536,7 +536,8 @@ function HeroBanner() {
           </h2>
         </div>
         <Link href={slide.href} className={styles.heroBannerBtn}>
-          {t('dashboard_hero_cta')} <span aria-hidden>→</span>
+          {t('dashboard_hero_cta')}
+          <span className={styles.heroBannerBtnIcon} aria-hidden>→</span>
         </Link>
       </div>
       <div className={styles.heroBannerImageWrap}>
@@ -622,8 +623,13 @@ function JadwalHariIniCard({ items, loading }: { items: JadwalItem[]; loading: b
 /* ════════════════════════════════════════════════════════════════
    PEMBAYARAN
    ════════════════════════════════════════════════════════════════ */
+const PAY_PREVIEW_COUNT = 3
+
 function PembayaranCard({ data, loading }: { data: PembayaranData; loading: boolean }) {
   const { t } = useSettings()
+  const preview = data.items.slice(0, PAY_PREVIEW_COUNT)
+  const sisa    = data.items.length - preview.length
+
   return (
     <div className={styles.miniCard}>
       <div className={styles.miniCardHeader}>
@@ -633,6 +639,7 @@ function PembayaranCard({ data, loading }: { data: PembayaranData; loading: bool
           <Link href="/siswa/pembayaran" className={styles.miniCardLink}>{t('dashboard_payment_link')}</Link>
         </div>
       </div>
+
       {loading ? (
         <div className={styles.miniSkeleton}>
           {[1, 2, 3, 4].map(i => <div key={i} className={styles.skelBar} style={{ width: `${55 + i * 9}%` }} />)}
@@ -648,11 +655,12 @@ function PembayaranCard({ data, loading }: { data: PembayaranData; loading: bool
             </div>
           </div>
           <Link href="/siswa/pembayaran/bayar" className={styles.payBtn}>{t('dashboard_payment_cta')}</Link>
-          {data.items.length === 0 ? (
+
+          {preview.length === 0 ? (
             <p className={styles.payEmpty}>{t('dashboard_payment_empty')}</p>
           ) : (
             <div className={styles.payList}>
-              {data.items.map(item => (
+              {preview.map(item => (
                 <div key={item.id} className={styles.payItem}>
                   <div className={styles.payItemText}>
                     <p className={styles.payItemTitle}>{item.judul}</p>
@@ -663,10 +671,12 @@ function PembayaranCard({ data, loading }: { data: PembayaranData; loading: bool
                   </span>
                 </div>
               ))}
+              {sisa > 0 && <p className={styles.payMore}>+{sisa} tagihan lainnya</p>}
             </div>
           )}
         </>
       )}
+
       {!loading && (
         <Link href="/siswa/pembayaran" className={`${styles.miniCardFooter} ${styles.miniCardFooterPembayaran}`}>
           <IconNotifCard />
@@ -823,6 +833,96 @@ function PeraturanCard({ item }: { item: PeraturanItem }) {
         </div>
       </div>
     </Link>
+  )
+}
+
+/* ════════════════════════════════════════════════════════════════
+   ACTIVITY CAROUSEL — kartu tengah + peek kiri/kanan + tombol geser
+   ════════════════════════════════════════════════════════════════ */
+function ActivityCarousel({ children, count }: { children: ReactNode; count: number }) {
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const [active,  setActive ] = useState(0)
+  const [atStart, setAtStart] = useState(true)
+  const [atEnd,   setAtEnd  ] = useState(false)
+  const [moved,   setMoved  ] = useState(false)
+
+  const update = useCallback(() => {
+    const el = scrollRef.current
+    if (!el) return
+    const max = el.scrollWidth - el.clientWidth
+    if (max <= 0) {
+      setAtStart(true); setAtEnd(true); setActive(0)
+      return
+    }
+    const pos = el.scrollLeft
+    setActive(Math.round((pos / max) * (count - 1)))
+    setAtStart(pos <= 4)
+    setAtEnd(pos >= max - 4)
+    if (pos > 4) setMoved(true)
+  }, [count])
+
+  // Pantau perubahan ukuran elemen scroll. Callback observer dipanggil
+  // dari luar effect (saat pertama diamati dan tiap ukuran berubah),
+  // sehingga tidak ada setState yang dijalankan langsung di dalam effect.
+  useEffect(() => {
+    const el = scrollRef.current
+    if (!el) return
+    const ro = new ResizeObserver(() => update())
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [update])
+
+  const scrollByCard = useCallback((dir: 1 | -1) => {
+    const el = scrollRef.current
+    if (!el) return
+    const card = el.firstElementChild as HTMLElement | null
+    const step = card ? card.offsetWidth + 12 : el.clientWidth * 0.8 // 12px = gap 0.75rem
+    el.scrollBy({ left: dir * step, behavior: 'smooth' })
+  }, [])
+
+  return (
+    <div className={styles.activityWrap}>
+      <div ref={scrollRef} className={styles.activityScroll} onScroll={update}>
+        {children}
+      </div>
+
+      {!atStart && (
+        <>
+          <div className={`${styles.activityFade} ${styles.activityFadeLeft}`} aria-hidden="true" />
+          <button
+            type="button"
+            onClick={() => scrollByCard(-1)}
+            aria-label="Geser ke kartu sebelumnya"
+            className={`${styles.activityNav} ${styles.activityPrev}`}
+          >
+            <IconChevronRight />
+          </button>
+        </>
+      )}
+
+      {!atEnd && (
+        <>
+          <div className={`${styles.activityFade} ${styles.activityFadeRight}`} aria-hidden="true" />
+          <button
+            type="button"
+            onClick={() => scrollByCard(1)}
+            aria-label="Geser ke kartu berikutnya"
+            className={`${styles.activityNav} ${styles.activityNext} ${moved ? '' : styles.activityNextHint}`}
+          >
+            <IconChevronRight />
+          </button>
+        </>
+      )}
+
+      <div className={styles.activityDots} aria-hidden="true">
+        {Array.from({ length: count }, (_, i) => (
+          <span
+            key={i}
+            className={`${styles.activityDot} ${i === active ? styles.activityDotActive : ''}`}
+          />
+        ))}
+      </div>
+    </div>
   )
 }
 
@@ -1002,17 +1102,17 @@ export default function DashboardClient({ fullName, avatarInitial, avatarUrl }: 
           </div>
         </div>
 
-        {/* Ringkasan Aktivitas — 3 kartu (Jadwal / Pembayaran / Reports) */}
+        {/* Ringkasan Aktivitas — carousel horizontal: Jadwal / Pembayaran / Laporan */}
         <div className={styles.sectionWrap}>
           <div className={styles.sectionRow}>
             <p className={styles.sectionTitle}>Ringkasan Aktivitas</p>
             <Link href="/siswa/menu" className={styles.sectionLink}>Lihat Semua →</Link>
           </div>
-          <div className={styles.threeColGrid}>
-            <JadwalHariIniCard  items={jadwal}    loading={jadwalLoading}    />
-            <PembayaranCard     data={pembayaran} loading={pembayaranLoading} />
-            <LaporanCard        data={laporan}    loading={laporanLoading}    />
-          </div>
+          <ActivityCarousel count={3}>
+            <JadwalHariIniCard items={jadwal}          loading={jadwalLoading}     />
+            <PembayaranCard    data={pembayaran}       loading={pembayaranLoading} />
+            <LaporanCard       data={laporan}          loading={laporanLoading}    />
+          </ActivityCarousel>
         </div>
 
         {/* Pengumuman Terbaru */}

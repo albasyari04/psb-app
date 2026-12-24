@@ -203,25 +203,98 @@
   margin-top: 0.15rem;
   white-space: pre-line;
 }
+/* ── Tombol kaca 3D (Selengkapnya) ── */
 .heroBannerBtn {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
   display: inline-flex;
   align-items: center;
-  gap: 0.4rem;
-  background: #fff;
-  color: var(--teal-2);
-  font-size: 0.73rem;
-  font-weight: 700;
+  gap: 0.5rem;
+  /* geser sedikit ke kiri agar tidak menyentuh gambar di sebelah kanan */
+  margin-left: -0.45rem;
+  max-width: 100%;
+  padding: 0.25rem 0.25rem 0.25rem 0.95rem;
   border-radius: 999px;
-  padding: 0.45rem 1rem;
+  border: 1px solid rgba(255, 255, 255, 0.75);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.97) 0%, rgba(232, 242, 255, 0.84) 100%);
+  -webkit-backdrop-filter: blur(12px) saturate(160%);
+  backdrop-filter: blur(12px) saturate(160%);
+  color: #0b2e4f;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  line-height: 1;
   text-decoration: none;
   width: fit-content;
-  /* PERBAIKAN: tombol selalu di bawah, tidak ikut bergeser */
+  /* tombol selalu di bawah, tidak ikut bergeser */
   flex-shrink: 0;
   margin-top: 0.5rem;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
-  transition: transform 0.15s;
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 1),
+    inset 0 -4px 8px rgba(37, 99, 235, 0.12),
+    0 4px 0 0 rgba(7, 59, 44, 0.28),
+    0 12px 22px -8px rgba(7, 59, 44, 0.55);
+  transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.2s ease;
 }
-.heroBannerBtn:hover { transform: translateY(-1px); }
+
+/* Pantulan cahaya di bagian atas tombol */
+.heroBannerBtn::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 52%;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.9) 0%, rgba(255, 255, 255, 0) 100%);
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: -1;
+}
+
+/* Lingkaran ikon 3D berwarna biru */
+.heroBannerBtnIcon {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  color: #fff;
+  font-size: 0.85rem;
+  font-weight: 800;
+  background: linear-gradient(160deg, #34d399 0%, #16a34a 55%, #15803d 100%);
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.55),
+    inset 0 -3px 4px rgba(0, 0, 0, 0.25),
+    0 3px 0 0 rgba(21, 128, 61, 0.45),
+    0 6px 10px -3px rgba(22, 163, 74, 0.5);
+  transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.heroBannerBtn:hover {
+  transform: translateY(-2px);
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 1),
+    inset 0 -4px 8px rgba(37, 99, 235, 0.12),
+    0 6px 0 0 rgba(7, 59, 44, 0.28),
+    0 16px 26px -8px rgba(7, 59, 44, 0.6);
+}
+.heroBannerBtn:hover .heroBannerBtnIcon { transform: translateX(2px); }
+
+.heroBannerBtn:active {
+  transform: translateY(2px);
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 1),
+    0 1px 0 0 rgba(7, 59, 44, 0.28),
+    0 4px 8px -4px rgba(7, 59, 44, 0.5);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .heroBannerBtn, .heroBannerBtnIcon { transition: none; }
+}
 
 .heroBannerImageWrap {
   position: absolute;
@@ -385,26 +458,209 @@
 }
 
 /* ══════════════════════════════════════════════════════════════
-   THREE COLUMN ROW — Jadwal / Pembayaran / Laporan
+   RINGKASAN AKTIVITAS — carousel kartu 3D (efek kaca / glass)
    ══════════════════════════════════════════════════════════════ */
-.threeColGrid {
-  display: grid;
-  /* FIX: minmax(0, 1fr) — mencegah kolom melebar di luar container */
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.5rem;
-  /* Padding horizontal SUDAH disediakan oleh .sectionWrap pembungkusnya */
-  align-items: stretch;
+.activityWrap {
+  --card-w: min(272px, 76vw);
+  position: relative;
+  margin: 0 -1.1rem;
+  isolation: isolate;
 }
+
+/* Cahaya lembut di belakang kartu agar efek kaca terlihat */
+.activityWrap::before {
+  content: '';
+  position: absolute;
+  inset: 0.25rem 0 1rem;
+  background:
+    radial-gradient(circle at 16% 28%, rgba(37, 99, 235, 0.16), transparent 55%),
+    radial-gradient(circle at 86% 74%, rgba(22, 163, 74, 0.18), transparent 58%);
+  pointer-events: none;
+  z-index: -1;
+}
+
+.activityScroll {
+  display: flex;
+  align-items: stretch;
+  gap: 0.85rem;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  -webkit-overflow-scrolling: touch;
+  perspective: 1000px;
+  /* padding kiri = kanan, supaya kartu pertama & terakhir bisa di tengah */
+  padding: 0.9rem calc((100% - var(--card-w)) / 2) 1rem;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.activityScroll::-webkit-scrollbar { display: none; }
+
+/* ── Kartu kaca 3D ── */
 .miniCard {
-  background: #fff;
-  border-radius: 1.25rem;
-  padding: 0.9rem 0.7rem;
-  border: 1px solid var(--border);
-  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.04);
+  position: relative;
   display: flex;
   flex-direction: column;
-  min-width: 0; /* FIX: izinkan kartu menyusut sesuai lebar kolom */
-  overflow: hidden; /* FIX: jaring pengaman, klip konten yg masih kepanjangan */
+  min-width: 0;
+  overflow: hidden;
+  padding: 1rem 0.9rem;
+  border-radius: 1.5rem;
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  background: linear-gradient(
+    160deg,
+    rgba(255, 255, 255, 0.96) 0%,
+    rgba(241, 247, 255, 0.88) 48%,
+    rgba(226, 238, 255, 0.8) 100%
+  );
+  -webkit-backdrop-filter: blur(14px) saturate(160%);
+  backdrop-filter: blur(14px) saturate(160%);
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.95),
+    inset 0 -10px 18px -10px rgba(37, 99, 235, 0.14),
+    0 6px 0 0 rgba(15, 118, 90, 0.10),
+    0 14px 28px -12px rgba(15, 23, 42, 0.22),
+    0 2px 4px rgba(15, 23, 42, 0.05);
+  transform: rotateX(4deg);
+  transform-origin: center bottom;
+  transition: transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.45s ease;
+}
+
+/* Pantulan cahaya di bagian atas kartu */
+.miniCard::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 42%;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.75) 0%, rgba(255, 255, 255, 0) 100%);
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 0;
+}
+.miniCard > * { position: relative; z-index: 1; }
+
+.miniCard:hover {
+  transform: translateY(-5px) rotateX(0deg);
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.95),
+    inset 0 -10px 18px -10px rgba(37, 99, 235, 0.14),
+    0 8px 0 0 rgba(15, 118, 90, 0.12),
+    0 22px 36px -14px rgba(15, 23, 42, 0.28),
+    0 4px 8px rgba(15, 23, 42, 0.06);
+}
+.miniCard:active {
+  transform: translateY(2px) rotateX(2deg);
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.95),
+    0 2px 0 0 rgba(15, 118, 90, 0.10),
+    0 6px 12px -6px rgba(15, 23, 42, 0.22);
+}
+
+.activityScroll > .miniCard {
+  flex: 0 0 auto;
+  width: var(--card-w);
+  scroll-snap-align: center;
+}
+
+/* Efek memudar di tepi kiri & kanan */
+.activityFade {
+  position: absolute;
+  top: 0;
+  bottom: 14px;
+  width: 48px;
+  pointer-events: none;
+  z-index: 2;
+}
+.activityFadeLeft  { left: 0;  background: linear-gradient(90deg, var(--bg) 10%, rgba(246, 248, 250, 0) 100%); }
+.activityFadeRight { right: 0; background: linear-gradient(270deg, var(--bg) 10%, rgba(246, 248, 250, 0) 100%); }
+
+/* Tombol geser: tombol hijau 3D di kiri & kanan */
+.activityNav {
+  position: absolute;
+  top: calc(50% - 6px);
+  transform: translateY(-50%);
+  z-index: 3;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  background: linear-gradient(160deg, #34d399 0%, #16a34a 45%, #15803d 100%);
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.5),
+    inset 0 -3px 4px rgba(0, 0, 0, 0.2),
+    0 5px 0 0 rgba(15, 118, 90, 0.25),
+    0 10px 18px -6px rgba(22, 163, 74, 0.45);
+  transition: transform 0.15s, box-shadow 0.15s;
+}
+.activityNav:hover { transform: translateY(-50%) scale(1.06); }
+.activityNav:active {
+  transform: translateY(calc(-50% + 2px));
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.5),
+    inset 0 -2px 3px rgba(0, 0, 0, 0.2),
+    0 2px 0 0 rgba(15, 118, 90, 0.25);
+}
+.activityNav svg { width: 16px; height: 16px; }
+
+.activityPrev { left: 0.45rem; }
+.activityPrev svg { transform: rotate(180deg); }
+.activityNext { right: 0.45rem; }
+
+/* Petunjuk (sebelum user pernah menggeser): panah kanan bergerak & berdenyut */
+.activityNextHint { animation: activityNudge 1.6s ease-in-out infinite; }
+.activityNextHint::after {
+  content: '';
+  position: absolute;
+  inset: -5px;
+  border-radius: 50%;
+  border: 2px solid #16a34a;
+  opacity: 0;
+  pointer-events: none;
+  animation: activityPing 1.6s ease-out infinite;
+}
+@keyframes activityNudge {
+  0%, 100% { transform: translate(0, -50%); }
+  50%      { transform: translate(3px, -50%); }
+}
+@keyframes activityPing {
+  0%   { transform: scale(0.85); opacity: 0.7; }
+  100% { transform: scale(1.4);  opacity: 0; }
+}
+
+/* Indikator titik */
+.activityDots {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.32rem;
+  padding: 0.25rem 0 0;
+}
+.activityDot {
+  height: 6px;
+  width: 6px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.15);
+  transition: width 0.3s, background 0.3s;
+}
+.activityDotActive {
+  width: 18px;
+  background: linear-gradient(90deg, #16a34a, #2563eb);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .activityNextHint, .activityNextHint::after { animation: none; }
+  .miniCard, .miniCard:hover, .miniCard:active { transition: none; }
+}
+
+/* Footer selalu menempel di bawah kartu */
+.activityScroll > .miniCard > .miniCardFooter {
+  margin-top: auto;
+  padding-top: 0.7rem;
 }
 
 /* ── Header: icon kotak warna + judul/link bertumpuk ───────────── */
@@ -517,10 +773,27 @@
   margin-top: 0.25rem;
   width: fit-content;
 }
-/* ── Pembayaran ────────────────────────────────────────────────── */
-.payCaption { font-size: 0.6rem; color: var(--gray-light); font-weight: 600; margin: 0 0 0.2rem; }
-.payAmountRow { display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.7rem; gap: 0.3rem; }
-.payAmount { font-size: 0.88rem; font-weight: 800; color: var(--ink); letter-spacing: -0.01em; }
+/* ── Pembayaran ─────────────────────────────────────────────── */
+.payCaption {
+  font-size: 0.64rem;
+  color: var(--gray-light);
+  font-weight: 600;
+  margin: 0 0 0.25rem;
+}
+.payAmountRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+.payAmount {
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: var(--ink);
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
 .payIconWrap { position: relative; width: 32px; height: 32px; flex-shrink: 0; }
 .payIconBg {
   width: 32px;
@@ -552,40 +825,72 @@
   justify-content: center;
   background: linear-gradient(135deg, var(--green), #15803d);
   color: #fff;
-  font-size: 0.64rem;
+  font-size: 0.7rem;
   font-weight: 800;
-  border-radius: 0.7rem;
-  padding: 0.5rem 0.3rem;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  border-radius: 0.75rem;
+  padding: 0.6rem 0.5rem;
   text-decoration: none;
-  margin-bottom: 0.8rem;
-  box-shadow: 0 4px 12px rgba(22, 163, 74, 0.32);
+  margin-bottom: 0.85rem;
+  box-shadow: 0 4px 12px rgba(22, 163, 74, 0.28);
   transition: transform 0.15s, opacity 0.15s;
 }
 .payBtn:hover { transform: translateY(-1px); opacity: 0.95; }
+
 .payList { display: flex; flex-direction: column; }
 .payItem {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
-  gap: 0.3rem;
-  padding: 0.5rem 0;
+  gap: 0.5rem;
+  padding: 0.55rem 0;
   border-top: 1px solid var(--border);
 }
 .payItem:first-child { border-top: none; padding-top: 0; }
-.payItemText { display: flex; flex-direction: column; min-width: 0; }
-.payItemTitle { font-size: 0.57rem; font-weight: 700; color: var(--ink); line-height: 1.3; }
-.payItemAmount { font-size: 0.6rem; font-weight: 700; color: var(--ink); margin-top: 0.15rem; }
-.payBadge {
-  font-size: 0.49rem;
+.payItemText {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+.payItemTitle {
+  font-size: 0.68rem;
   font-weight: 700;
-  padding: 0.15rem 0.38rem;
+  color: var(--ink);
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.payItemAmount {
+  font-size: 0.66rem;
+  font-weight: 700;
+  color: var(--slate);
+  white-space: nowrap;
+}
+.payBadge {
+  font-size: 0.56rem;
+  font-weight: 700;
+  padding: 0.2rem 0.5rem;
   border-radius: 999px;
   white-space: nowrap;
   flex-shrink: 0;
-  margin-top: 0.1rem;
 }
 .payBadgeBelumLunas { background: var(--amber-light); color: var(--amber); }
 .payBadgeLunas { background: var(--green-lighter); color: var(--green); }
+
+.payMore {
+  font-size: 0.6rem;
+  font-weight: 700;
+  color: var(--gray-light);
+  text-align: center;
+  padding-top: 0.55rem;
+  border-top: 1px dashed var(--border);
+}
 .payEmpty { font-size: 0.6rem; color: var(--gray-light); font-weight: 500; }
 
 /* ── Laporan Terbaru — daftar laporan dari admin ─────────────────── */
@@ -656,9 +961,12 @@
    di dark mode; hanya --tile-drop yang berbeda (lihat blok .shell di atas). */
 
 :global([data-theme='dark']) .miniCard {
-  background: #15131f;
-  border-color: #2a2640;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+  background: linear-gradient(160deg, rgba(38, 34, 62, 0.94) 0%, rgba(24, 21, 40, 0.9) 55%, rgba(18, 22, 34, 0.94) 100%);
+  border-color: rgba(255, 255, 255, 0.08);
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.07),
+    0 6px 0 0 rgba(0, 0, 0, 0.25),
+    0 16px 30px -12px rgba(0, 0, 0, 0.6);
 }
 :global([data-theme='dark']) .skelBar {
   background: #211d33;
