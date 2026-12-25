@@ -467,17 +467,8 @@
   isolation: isolate;
 }
 
-/* Cahaya lembut di belakang kartu agar efek kaca terlihat */
-.activityWrap::before {
-  content: '';
-  position: absolute;
-  inset: 0.25rem 0 1rem;
-  background:
-    radial-gradient(circle at 16% 28%, rgba(37, 99, 235, 0.16), transparent 55%),
-    radial-gradient(circle at 86% 74%, rgba(22, 163, 74, 0.18), transparent 58%);
-  pointer-events: none;
-  z-index: -1;
-}
+/* Latar carousel dibuat sama dengan latar halaman (tanpa cahaya radial,
+   karena tepi kotak cahaya itulah yang tampak sebagai garis pemisah). */
 
 .activityScroll {
   display: flex;
