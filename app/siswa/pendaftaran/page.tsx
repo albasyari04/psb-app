@@ -710,6 +710,69 @@ const PAGE_CSS = `
 .psmb-btn { transition: transform .12s ease, filter .15s ease; -webkit-tap-highlight-color: transparent; }
 .psmb-btn:active:not(:disabled) { transform: scale(.98); }
 @keyframes psmb-fade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+/* ── Tombol kaca (Glass) — Lanjut ── */
+.psmb-glass {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 54px;
+  padding: 14px 22px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(255, 255, 255, 0.95);
+  background: linear-gradient(180deg, rgba(255,255,255,0.92) 0%, rgba(244,247,255,0.7) 46%, rgba(200,215,255,0.5) 54%, rgba(226,234,255,0.72) 100%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  backdrop-filter: blur(18px) saturate(160%);
+  box-shadow: 0 12px 26px rgba(50,80,170,0.22), 0 2px 5px rgba(50,80,170,0.14), inset 0 2px 0 rgba(255,255,255,1), inset 0 -4px 10px rgba(140,165,235,0.35);
+  color: #0A1A4F;
+  font-family: inherit;
+  font-weight: 800;
+  font-size: 16px;
+  letter-spacing: 0.2px;
+  cursor: pointer;
+  transition: transform .15s ease, box-shadow .2s ease, opacity .2s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.psmb-glass::before {
+  content: '';
+  position: absolute;
+  left: 4%; right: 4%; top: 3px; height: 46%;
+  border-radius: 999px 999px 40px 40px;
+  background: linear-gradient(180deg, rgba(255,255,255,0.85), rgba(255,255,255,0));
+  pointer-events: none;
+  z-index: -1;
+}
+.psmb-glass::after {
+  content: '';
+  position: absolute;
+  left: 12%; right: 12%; bottom: -6px; height: 16px;
+  border-radius: 999px;
+  background: radial-gradient(ellipse at center, rgba(96,140,250,0.45), rgba(96,140,250,0) 70%);
+  pointer-events: none;
+  z-index: -2;
+}
+.psmb-glass > span, .psmb-glass > i { position: relative; z-index: 1; }
+.psmb-glass > span { text-shadow: 0 1px 0 rgba(255,255,255,0.7); }
+.psmb-glass > i { display: flex; align-items: center; justify-content: center; }
+.psmb-glass:not(:disabled):hover {
+  transform: translateY(-1px);
+  box-shadow: 0 16px 32px rgba(50,80,170,0.26), 0 3px 7px rgba(50,80,170,0.16), inset 0 2px 0 #fff, inset 0 -4px 10px rgba(140,165,235,0.4);
+}
+.psmb-glass:not(:disabled):active { transform: scale(0.98); }
+.psmb-glass:focus-visible { outline: 3px solid rgba(37,99,235,0.5); outline-offset: 4px; }
+.psmb-glass-dark {
+  color: #EEF5F1;
+  background: linear-gradient(180deg, rgba(255,255,255,0.26) 0%, rgba(255,255,255,0.1) 48%, rgba(255,255,255,0.16) 100%);
+  border-color: rgba(255,255,255,0.28);
+  box-shadow: 0 12px 26px rgba(0,0,0,0.4), inset 0 2px 0 rgba(255,255,255,0.35), inset 0 -4px 10px rgba(0,0,0,0.25);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  backdrop-filter: blur(18px) saturate(140%);
+}
+.psmb-glass-dark > span { text-shadow: 0 1px 2px rgba(0,0,0,0.3); }
+@media (prefers-reduced-motion: reduce) { .psmb-glass { transition: none; } }
 `
 
 // ─── Main Page ─────────────────────────────────────────────────────────────────
@@ -1747,27 +1810,12 @@ export default function PendaftaranPage() {
               {step < STEPS.length ? (
                 <button
                   type="button"
-                  className="psmb-btn"
+                  className={isDark ? 'psmb-glass psmb-glass-dark' : 'psmb-glass'}
                   onClick={handleNextStep}
-                  style={{
-                    flex: 1,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: 6,
-                    minHeight: 50,
-                    padding: '14px 18px',
-                    borderRadius: 14,
-                    border: 'none',
-                    background: t.gradient,
-                    boxShadow: t.shadowBtn,
-                    color: '#FFFFFF',
-                    fontWeight: 700,
-                    fontSize: 14,
-                    cursor: 'pointer',
-                  }}
+                  style={{ flex: 1 }}
                 >
-                  {isEn ? 'Next' : 'Lanjut'} <IconChevronRight size={16} />
+                  <span>{isEn ? 'Next' : 'Lanjut'}</span>
+                  <i aria-hidden="true"><IconChevronRight size={18} /></i>
                 </button>
               ) : (
                 <button
