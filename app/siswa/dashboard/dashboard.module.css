@@ -56,12 +56,12 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 0.75rem;
-  padding: 1.1rem 1.1rem 0.65rem;
-  background: #fff;
+  padding: 1.1rem 1.1rem 1.4rem;
+  background: linear-gradient(180deg, var(--bg) 0%, var(--bg) 70%, transparent 100%);
 }
 
 .topHeaderSpacer {
-  height: 84px;
+  height: 92px;
 }
 .topHeaderLeft { display: flex; align-items: center; gap: 0.7rem; min-width: 0; }
 
@@ -467,8 +467,7 @@
   isolation: isolate;
 }
 
-/* Latar carousel dibuat sama dengan latar halaman (tanpa cahaya radial,
-   karena tepi kotak cahaya itulah yang tampak sebagai garis pemisah). */
+/* Latar carousel sama dengan latar halaman */
 
 .activityScroll {
   display: flex;
@@ -480,7 +479,7 @@
   -webkit-overflow-scrolling: touch;
   perspective: 1000px;
   /* padding kiri = kanan, supaya kartu pertama & terakhir bisa di tengah */
-  padding: 0.9rem calc((100% - var(--card-w)) / 2) 1rem;
+  padding: 1.1rem calc((100% - var(--card-w)) / 2) 2.8rem;
   scrollbar-width: none;
   -ms-overflow-style: none;
 }
@@ -508,7 +507,7 @@
     inset 0 1px 1px rgba(255, 255, 255, 0.95),
     inset 0 -10px 18px -10px rgba(37, 99, 235, 0.14),
     0 6px 0 0 rgba(15, 118, 90, 0.10),
-    0 14px 28px -12px rgba(15, 23, 42, 0.22),
+    0 8px 16px -10px rgba(15, 23, 42, 0.18),
     0 2px 4px rgba(15, 23, 42, 0.05);
   transform: rotateX(4deg);
   transform-origin: center bottom;
@@ -536,7 +535,7 @@
     inset 0 1px 1px rgba(255, 255, 255, 0.95),
     inset 0 -10px 18px -10px rgba(37, 99, 235, 0.14),
     0 8px 0 0 rgba(15, 118, 90, 0.12),
-    0 22px 36px -14px rgba(15, 23, 42, 0.28),
+    0 10px 20px -10px rgba(15, 23, 42, 0.24),
     0 4px 8px rgba(15, 23, 42, 0.06);
 }
 .miniCard:active {
@@ -557,7 +556,7 @@
 .activityFade {
   position: absolute;
   top: 0;
-  bottom: 14px;
+  bottom: 0;
   width: 48px;
   pointer-events: none;
   z-index: 2;
@@ -651,7 +650,7 @@
 /* Footer selalu menempel di bawah kartu */
 .activityScroll > .miniCard > .miniCardFooter {
   margin-top: auto;
-  padding-top: 0.7rem;
+  padding: 0.5rem 0.8rem;
 }
 
 /* ── Header: icon kotak warna + judul/link bertumpuk ───────────── */
@@ -719,8 +718,10 @@
   justify-content: center;
   gap: 0.3rem;
   margin-top: 0.75rem;
-  padding-top: 0.65rem;
-  border-top: 1px solid var(--border);
+  padding: 0.5rem 0.8rem;
+  border: none;
+  border-radius: 999px;
+  background: color-mix(in srgb, currentColor 10%, transparent);
   font-size: 0.58rem;
   font-weight: 700;
   text-decoration: none;
@@ -879,8 +880,8 @@
   font-weight: 700;
   color: var(--gray-light);
   text-align: center;
-  padding-top: 0.55rem;
-  border-top: 1px dashed var(--border);
+  padding-top: 0.2rem;
+  border-top: none;
 }
 .payEmpty { font-size: 0.6rem; color: var(--gray-light); font-weight: 500; }
 
@@ -936,9 +937,6 @@
   --tile-drop: rgba(0, 0, 0, 0.6);
 }
 
-:global([data-theme='dark']) .topHeader {
-  background: #15131f;
-}
 :global([data-theme='dark']) .iconBtn {
   background: #1a1728;
   border-color: #2a2640;
@@ -957,7 +955,7 @@
   box-shadow:
     inset 0 1px 1px rgba(255, 255, 255, 0.07),
     0 6px 0 0 rgba(0, 0, 0, 0.25),
-    0 16px 30px -12px rgba(0, 0, 0, 0.6);
+    0 10px 20px -10px rgba(0, 0, 0, 0.6);
 }
 :global([data-theme='dark']) .skelBar {
   background: #211d33;
@@ -1155,7 +1153,7 @@
   overflow-x: auto;
   scroll-snap-type: x mandatory;
   -webkit-overflow-scrolling: touch;
-  padding: 0.15rem 0.1rem 0.35rem;
+  padding: 0.4rem 0.1rem 1rem;
   margin: 0 -0.1rem;
 }
 .peraturanScroll::-webkit-scrollbar { display: none; }
@@ -1168,7 +1166,7 @@
   display: flex;
   flex-direction: column;
   background: #fff;
-  border: 1px solid var(--border);
+  border: none;
   border-radius: 1.1rem;
   overflow: hidden;
   text-decoration: none;
