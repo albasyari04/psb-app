@@ -124,12 +124,85 @@ function Konfirmasi() {
         )}
       </main>
       <style jsx global>{`
-        .aksi { display:block; width:100%; height:54px; margin:0 auto; border-radius:30px; border:1px solid #D9BC7A; background:#064635; color:#F3DFAE; font-family:inherit; font-weight:800; font-size:15px; cursor:pointer; transition:width .35s; }
-        .aksi:disabled:not(.pil) { opacity:.55; }
-        .aksi.pil { width:110px; }
-        .titik { display:inline-block; width:14px; height:14px; border-radius:50%; background:#F3DFAE; animation:geser .7s ease-in-out infinite alternate; }
-        @keyframes geser { from { transform:translateX(-22px) } to { transform:translateX(22px) } }
-        @media (prefers-reduced-motion: reduce) { .titik { animation:none } }
+        .aksi {
+          position: relative;
+          isolation: isolate;
+          overflow: hidden;
+          display: block;
+          width: 100%;
+          height: 58px;
+          margin: 0 auto;
+          border-radius: 999px;
+          border: 1.5px solid rgba(255, 255, 255, 0.95);
+          background:
+            linear-gradient(180deg,
+              rgba(255, 255, 255, 0.92) 0%,
+              rgba(244, 247, 255, 0.7) 46%,
+              rgba(200, 215, 255, 0.5) 54%,
+              rgba(226, 234, 255, 0.72) 100%);
+          -webkit-backdrop-filter: blur(18px) saturate(160%);
+          backdrop-filter: blur(18px) saturate(160%);
+          box-shadow:
+            0 12px 26px rgba(50, 80, 170, 0.22),
+            0 2px 5px rgba(50, 80, 170, 0.14),
+            inset 0 2px 0 rgba(255, 255, 255, 1),
+            inset 0 -4px 10px rgba(140, 165, 235, 0.35);
+          color: #0A1A4F;
+          font-family: inherit;
+          font-weight: 800;
+          font-size: 16px;
+          letter-spacing: 0.2px;
+          cursor: pointer;
+          transition: width .35s ease, transform .15s ease, box-shadow .2s ease, opacity .2s ease;
+          -webkit-tap-highlight-color: transparent;
+        }
+        .aksi::before {
+          content: '';
+          position: absolute;
+          left: 4%;
+          right: 4%;
+          top: 3px;
+          height: 46%;
+          border-radius: 999px 999px 40px 40px;
+          background: linear-gradient(180deg, rgba(255, 255, 255, 0.85), rgba(255, 255, 255, 0));
+          pointer-events: none;
+          z-index: -1;
+        }
+        .aksi::after {
+          content: '';
+          position: absolute;
+          left: 12%;
+          right: 12%;
+          bottom: -6px;
+          height: 16px;
+          border-radius: 999px;
+          background: radial-gradient(ellipse at center, rgba(96, 140, 250, 0.45), rgba(96, 140, 250, 0) 70%);
+          pointer-events: none;
+          z-index: -2;
+        }
+        .aksi:not(:disabled):hover {
+          transform: translateY(-1px);
+          box-shadow:
+            0 16px 32px rgba(50, 80, 170, 0.26),
+            0 3px 7px rgba(50, 80, 170, 0.16),
+            inset 0 2px 0 #fff,
+            inset 0 -4px 10px rgba(140, 165, 235, 0.4);
+        }
+        .aksi:not(:disabled):active { transform: scale(0.98); }
+        .aksi:focus-visible { outline: 3px solid rgba(37, 99, 235, 0.5); outline-offset: 4px; }
+        .aksi:disabled:not(.pil) {
+          opacity: 0.6;
+          cursor: not-allowed;
+          box-shadow: 0 6px 14px rgba(50, 80, 170, 0.12), inset 0 2px 0 #fff;
+        }
+        .aksi.pil { width: 110px; }
+        .aksi > * { position: relative; z-index: 1; }
+        .titik { display: inline-block; width: 14px; height: 14px; border-radius: 50%; background: #0A1A4F; animation: geser .7s ease-in-out infinite alternate; }
+        @keyframes geser { from { transform: translateX(-22px) } to { transform: translateX(22px) } }
+        @media (prefers-reduced-motion: reduce) {
+          .titik { animation: none; }
+          .aksi { transition: none; }
+        }
       `}</style>
     </div>
   )
